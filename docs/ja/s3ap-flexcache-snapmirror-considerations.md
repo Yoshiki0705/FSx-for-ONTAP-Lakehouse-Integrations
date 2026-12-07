@@ -239,6 +239,10 @@ aws fsx delete-storage-virtual-machine --storage-virtual-machine-id svm-XXXXX
 | Transfer Duration | CloudWatch: `SnapMirrorTransferDuration` | 増加傾向なら書き込み量がスループットを超過 |
 | Healthy | CloudWatch: `SnapMirrorHealthy` | < 1 で即時調査 |
 
+> **メトリクスの有無に関する補足**
+>
+> 2026-12-05 に ap-northeast-1 で、SnapMirror の関係が存在する間に `aws cloudwatch list-metrics` を最後のページまで 1 回読んだ範囲では、`AWS/FSx` の名前空間に SnapMirror の lag を表すメトリクス名は返らなかった。lag は ONTAP REST API の `lag_time` と、FSx-for-ONTAP-Observability-integrations リポジトリのカスタムメトリクスで取った。そのため、上の表のメトリクス名が `AWS/FSx` のメトリクスであることは確認できていない。この観測は 1 リージョンでの 1 回の読み取りで、`SnapMirrorTransferDuration` と `SnapMirrorHealthy` が同じ一覧にあったかどうかは示さない。AWS が今後メトリクスを追加する可能性があるため、利用前に現在の一覧を確認すること。
+
 ---
 
 ## 7. アンチパターンまとめ
