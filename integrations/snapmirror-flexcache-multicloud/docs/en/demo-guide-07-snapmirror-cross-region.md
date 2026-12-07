@@ -502,6 +502,8 @@ For production use of cross-region SnapMirror, set up the following monitoring t
 
 > **Note**: `SnapMirrorLagTime` is the primary DR readiness indicator. If lag exceeds your RPO target (e.g., 5 minutes for a 5-min schedule), replication is falling behind.
 
+> **Observation (2026-12-05, ap-northeast-1)**: While a SnapMirror relationship existed, one `aws cloudwatch list-metrics` call, read through the last page, returned no SnapMirror lag metric name in the `AWS/FSx` namespace. In that check, lag was read from the ONTAP REST API `lag_time` field and from a custom metric. Before creating the alarm below, run `list-metrics` in your Region and confirm that `SnapMirrorLagTime` is listed. AWS may add metrics later, so this describes one reading on one date.
+
 ### Recommended Alarms
 
 ```bash

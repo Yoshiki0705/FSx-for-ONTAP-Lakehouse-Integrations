@@ -475,6 +475,8 @@ aws ec2 delete-vpc-peering-connection \
 
 > **補足**: `SnapMirrorLagTime` が DR 準備状況の主要指標。ラグが RPO 目標（例: 5分スケジュールなら5分）を超える場合、レプリケーションが追いついていない。
 
+> **観測（2026-12-05、ap-northeast-1）**: SnapMirror の関係が存在する間に `aws cloudwatch list-metrics` を最後のページまで 1 回読んだところ、`AWS/FSx` の名前空間に SnapMirror の lag を表すメトリクス名は返りませんでした。この確認では、lag を ONTAP REST API の `lag_time` フィールドとカスタムメトリクスで取得しました。下のアラームを作る前に、利用するリージョンで `list-metrics` を実行し、`SnapMirrorLagTime` が一覧にあることを確認してください。AWS が今後メトリクスを追加する可能性はあり、この記述は 1 つの日付における 1 回の読み取りの結果です。
+
 ### 推奨アラーム設定
 
 ```bash
