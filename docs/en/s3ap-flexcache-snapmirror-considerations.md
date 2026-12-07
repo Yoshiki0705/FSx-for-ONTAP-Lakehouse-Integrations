@@ -239,6 +239,10 @@ aws fsx delete-storage-virtual-machine --storage-virtual-machine-id svm-XXXXX
 | Transfer Duration | CloudWatch: `SnapMirrorTransferDuration` | Increasing trend → write rate exceeds throughput |
 | Healthy | CloudWatch: `SnapMirrorHealthy` | < 1 → investigate immediately |
 
+> **Metric availability note**
+>
+> On 2026-12-05 in ap-northeast-1, one `aws cloudwatch list-metrics` read through the last page, taken while a SnapMirror relationship existed, returned no SnapMirror lag metric name in the `AWS/FSx` namespace. Lag was taken from the ONTAP REST API field `lag_time` and from custom metrics published by the FSx-for-ONTAP-Observability-integrations repository. The metric names in the table above are therefore not confirmed as `AWS/FSx` metrics. This was one read in one Region and does not show whether `SnapMirrorTransferDuration` or `SnapMirrorHealthy` appeared in the same list. AWS may add metrics later, so re-check the current list before relying on either source.
+
 ---
 
 ## 7. Anti-Patterns
