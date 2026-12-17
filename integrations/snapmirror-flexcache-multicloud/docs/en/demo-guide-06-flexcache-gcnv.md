@@ -9,7 +9,8 @@
 
 ---
 
-> ⚠️ **Validation Status**: Procedure-level guide (not yet E2E validated in a live environment).
+> ⚠️ **Validation Status**: Procedure-level guide. The steps in this guide were not run in a live environment.
+> On 2026-12-17, a separate repository (S3-Burst-on-ONTAP-Files) measured peering with FSx for ONTAP as the origin and GCNV (ONTAP mode) as the cache, and NFS / SMB / S3 Access Points through FlexCache. The record is [`docs/en/verification/flexcache-gcnv-data-path.md` in S3-Burst-on-ONTAP-Files](https://github.com/Yoshiki0705/S3-Burst-on-ONTAP-Files/blob/8a360f2b0889cab0715619d2c57598f27a57920a/docs/en/verification/flexcache-gcnv-data-path.md).
 > Commands and architecture are based on official documentation and patterns validated in Guide 01/02 (same-region / cross-region FSx for ONTAP).
 > External environment required for full validation — see BACKLOG items 7–12.
 
@@ -68,7 +69,8 @@ flowchart LR
 
 ---
 
-> ⚠️ **Validation Status**: Procedure-level guide (not yet E2E validated in a live environment).
+> ⚠️ **Validation Status**: Procedure-level guide. The steps in this guide were not run in a live environment.
+> On 2026-12-17, a separate repository (S3-Burst-on-ONTAP-Files) measured peering with FSx for ONTAP as the origin and GCNV (ONTAP mode) as the cache, and NFS / SMB / S3 Access Points through FlexCache. The record is [`docs/en/verification/flexcache-gcnv-data-path.md` in S3-Burst-on-ONTAP-Files](https://github.com/Yoshiki0705/S3-Burst-on-ONTAP-Files/blob/8a360f2b0889cab0715619d2c57598f27a57920a/docs/en/verification/flexcache-gcnv-data-path.md).
 > Commands and architecture are based on official documentation and patterns validated in Guide 01/02 (same-region / cross-region FSx for ONTAP).
 > External environment required for full validation — see BACKLOG items 7–12.
 
@@ -92,7 +94,8 @@ flowchart LR
 
 ---
 
-> ⚠️ **Validation Status**: Procedure-level guide (not yet E2E validated in a live environment).
+> ⚠️ **Validation Status**: Procedure-level guide. The steps in this guide were not run in a live environment.
+> On 2026-12-17, a separate repository (S3-Burst-on-ONTAP-Files) measured peering with FSx for ONTAP as the origin and GCNV (ONTAP mode) as the cache, and NFS / SMB / S3 Access Points through FlexCache. The record is [`docs/en/verification/flexcache-gcnv-data-path.md` in S3-Burst-on-ONTAP-Files](https://github.com/Yoshiki0705/S3-Burst-on-ONTAP-Files/blob/8a360f2b0889cab0715619d2c57598f27a57920a/docs/en/verification/flexcache-gcnv-data-path.md).
 > Commands and architecture are based on official documentation and patterns validated in Guide 01/02 (same-region / cross-region FSx for ONTAP).
 > External environment required for full validation — see BACKLOG items 7–12.
 
@@ -119,7 +122,8 @@ export ORIGIN_VOL="vol_gcnv_origin"
 
 ---
 
-> ⚠️ **Validation Status**: Procedure-level guide (not yet E2E validated in a live environment).
+> ⚠️ **Validation Status**: Procedure-level guide. The steps in this guide were not run in a live environment.
+> On 2026-12-17, a separate repository (S3-Burst-on-ONTAP-Files) measured peering with FSx for ONTAP as the origin and GCNV (ONTAP mode) as the cache, and NFS / SMB / S3 Access Points through FlexCache. The record is [`docs/en/verification/flexcache-gcnv-data-path.md` in S3-Burst-on-ONTAP-Files](https://github.com/Yoshiki0705/S3-Burst-on-ONTAP-Files/blob/8a360f2b0889cab0715619d2c57598f27a57920a/docs/en/verification/flexcache-gcnv-data-path.md).
 > Commands and architecture are based on official documentation and patterns validated in Guide 01/02 (same-region / cross-region FSx for ONTAP).
 > External environment required for full validation — see BACKLOG items 7–12.
 
@@ -138,7 +142,8 @@ gcloud compute vpn-tunnels describe <tunnel-name> \
 
 ---
 
-> ⚠️ **Validation Status**: Procedure-level guide (not yet E2E validated in a live environment).
+> ⚠️ **Validation Status**: Procedure-level guide. The steps in this guide were not run in a live environment.
+> On 2026-12-17, a separate repository (S3-Burst-on-ONTAP-Files) measured peering with FSx for ONTAP as the origin and GCNV (ONTAP mode) as the cache, and NFS / SMB / S3 Access Points through FlexCache. The record is [`docs/en/verification/flexcache-gcnv-data-path.md` in S3-Burst-on-ONTAP-Files](https://github.com/Yoshiki0705/S3-Burst-on-ONTAP-Files/blob/8a360f2b0889cab0715619d2c57598f27a57920a/docs/en/verification/flexcache-gcnv-data-path.md).
 > Commands and architecture are based on official documentation and patterns validated in Guide 01/02 (same-region / cross-region FSx for ONTAP).
 > External environment required for full validation — see BACKLOG items 7–12.
 
@@ -176,7 +181,8 @@ Created storage pool [gcnv-demo-pool].
 
 ---
 
-> ⚠️ **Validation Status**: Procedure-level guide (not yet E2E validated in a live environment).
+> ⚠️ **Validation Status**: Procedure-level guide. The steps in this guide were not run in a live environment.
+> On 2026-12-17, a separate repository (S3-Burst-on-ONTAP-Files) measured peering with FSx for ONTAP as the origin and GCNV (ONTAP mode) as the cache, and NFS / SMB / S3 Access Points through FlexCache. The record is [`docs/en/verification/flexcache-gcnv-data-path.md` in S3-Burst-on-ONTAP-Files](https://github.com/Yoshiki0705/S3-Burst-on-ONTAP-Files/blob/8a360f2b0889cab0715619d2c57598f27a57920a/docs/en/verification/flexcache-gcnv-data-path.md).
 > Commands and architecture are based on official documentation and patterns validated in Guide 01/02 (same-region / cross-region FSx for ONTAP).
 > External environment required for full validation — see BACKLOG items 7–12.
 
@@ -221,9 +227,16 @@ gcloud netapp volumes create gcnv-cache-vol \
 
 > **Note**: GCNV FlexCache の作成手順は Google Cloud のリリース状況により異なる場合があります。最新 procedureは [GCNV Documentation](https://cloud.google.com/netapp/volumes/docs) をrefer to this guideしてください。
 
+> **Note (found in the 2026-12-17 measurement; differs from the steps in this guide)**:
+> - The measurement used an ONTAP-mode storage pool (Flex service level, Unified, zonal), not the `PREMIUM` service level in the Step 2 example. `gcloud netapp storage-pools execute` against an ONTAP-mode pool takes a zone in `--location`. Passing a Region returned 0 items
+> - The minimum size of the cache (FlexCache) on the GCNV side is 100 GB. 20 GB made the job fail, and the error states the minimum. A failed volume name could not be reused for 180 seconds
+> - The cluster peer could not be made with the CLI proxy, because `cluster peer create` needs interactive input. It was made with ONTAP REST through Google's proxy API. The passphrase is not a value AWS issues: the ARN of a Secrets Manager secret was given to AWS and the same value was placed in Google Secret Manager
+> - Details are in "What was learned while rebuilding the setup" in [`docs/en/verification/flexcache-gcnv-data-path.md` in S3-Burst-on-ONTAP-Files](https://github.com/Yoshiki0705/S3-Burst-on-ONTAP-Files/blob/8a360f2b0889cab0715619d2c57598f27a57920a/docs/en/verification/flexcache-gcnv-data-path.md)
+
 ---
 
-> ⚠️ **Validation Status**: Procedure-level guide (not yet E2E validated in a live environment).
+> ⚠️ **Validation Status**: Procedure-level guide. The steps in this guide were not run in a live environment.
+> On 2026-12-17, a separate repository (S3-Burst-on-ONTAP-Files) measured peering with FSx for ONTAP as the origin and GCNV (ONTAP mode) as the cache, and NFS / SMB / S3 Access Points through FlexCache. The record is [`docs/en/verification/flexcache-gcnv-data-path.md` in S3-Burst-on-ONTAP-Files](https://github.com/Yoshiki0705/S3-Burst-on-ONTAP-Files/blob/8a360f2b0889cab0715619d2c57598f27a57920a/docs/en/verification/flexcache-gcnv-data-path.md).
 > Commands and architecture are based on official documentation and patterns validated in Guide 01/02 (same-region / cross-region FSx for ONTAP).
 > External environment required for full validation — see BACKLOG items 7–12.
 
@@ -234,7 +247,8 @@ gcloud netapp volumes create gcnv-cache-vol \
 
 ---
 
-> ⚠️ **Validation Status**: Procedure-level guide (not yet E2E validated in a live environment).
+> ⚠️ **Validation Status**: Procedure-level guide. The steps in this guide were not run in a live environment.
+> On 2026-12-17, a separate repository (S3-Burst-on-ONTAP-Files) measured peering with FSx for ONTAP as the origin and GCNV (ONTAP mode) as the cache, and NFS / SMB / S3 Access Points through FlexCache. The record is [`docs/en/verification/flexcache-gcnv-data-path.md` in S3-Burst-on-ONTAP-Files](https://github.com/Yoshiki0705/S3-Burst-on-ONTAP-Files/blob/8a360f2b0889cab0715619d2c57598f27a57920a/docs/en/verification/flexcache-gcnv-data-path.md).
 > Commands and architecture are based on official documentation and patterns validated in Guide 01/02 (same-region / cross-region FSx for ONTAP).
 > External environment required for full validation — see BACKLOG items 7–12.
 
@@ -277,6 +291,8 @@ cat /mnt/gcnv_cache/demo-data/sensor-001.json | jq .
 
 > **Note (corrected)**: GCNV FlexCache is not read-only. With the default write-around, a write to the cache is forwarded to the origin and committed there. If a write returns `Permission denied`, the cause is not read-only but the **origin (AWS) volume's UNIX permissions**: when the origin root is `root:root` `755`, a write from an ordinary user is refused. Align the writing user's UID/GID with the origin owner (see "Cross-cloud build and peering" below).
 
+> **Note (found in the 2026-12-17 measurement)**: The default export policy of a GCNV SVM had 0 rules. To read over NFS, add a rule that allows the client range. The LIF for NAS is the one named `ilbnas`; mounting over NFS against the LIF named `san` stopped without a response.
+
 ```bash
 # Write test (succeeds when the origin-side permissions allow it)
 echo "FlexCache write test from GCP" > /mnt/gcnv_cache/demo-data/write-test.txt
@@ -286,7 +302,8 @@ cat /mnt/gcnv_cache/demo-data/write-test.txt
 
 ---
 
-> ⚠️ **Validation Status**: Procedure-level guide (not yet E2E validated in a live environment).
+> ⚠️ **Validation Status**: Procedure-level guide. The steps in this guide were not run in a live environment.
+> On 2026-12-17, a separate repository (S3-Burst-on-ONTAP-Files) measured peering with FSx for ONTAP as the origin and GCNV (ONTAP mode) as the cache, and NFS / SMB / S3 Access Points through FlexCache. The record is [`docs/en/verification/flexcache-gcnv-data-path.md` in S3-Burst-on-ONTAP-Files](https://github.com/Yoshiki0705/S3-Burst-on-ONTAP-Files/blob/8a360f2b0889cab0715619d2c57598f27a57920a/docs/en/verification/flexcache-gcnv-data-path.md).
 > Commands and architecture are based on official documentation and patterns validated in Guide 01/02 (same-region / cross-region FSx for ONTAP).
 > External environment required for full validation — see BACKLOG items 7–12.
 
@@ -308,7 +325,8 @@ ls /mnt/gcnv_cache/demo-data/gcnv-test/
 
 ---
 
-> ⚠️ **Validation Status**: Procedure-level guide (not yet E2E validated in a live environment).
+> ⚠️ **Validation Status**: Procedure-level guide. The steps in this guide were not run in a live environment.
+> On 2026-12-17, a separate repository (S3-Burst-on-ONTAP-Files) measured peering with FSx for ONTAP as the origin and GCNV (ONTAP mode) as the cache, and NFS / SMB / S3 Access Points through FlexCache. The record is [`docs/en/verification/flexcache-gcnv-data-path.md` in S3-Burst-on-ONTAP-Files](https://github.com/Yoshiki0705/S3-Burst-on-ONTAP-Files/blob/8a360f2b0889cab0715619d2c57598f27a57920a/docs/en/verification/flexcache-gcnv-data-path.md).
 > Commands and architecture are based on official documentation and patterns validated in Guide 01/02 (same-region / cross-region FSx for ONTAP).
 > External environment required for full validation — see BACKLOG items 7–12.
 
@@ -334,7 +352,8 @@ gcloud netapp storage-pools delete gcnv-demo-pool \
 
 ---
 
-> ⚠️ **Validation Status**: Procedure-level guide (not yet E2E validated in a live environment).
+> ⚠️ **Validation Status**: Procedure-level guide. The steps in this guide were not run in a live environment.
+> On 2026-12-17, a separate repository (S3-Burst-on-ONTAP-Files) measured peering with FSx for ONTAP as the origin and GCNV (ONTAP mode) as the cache, and NFS / SMB / S3 Access Points through FlexCache. The record is [`docs/en/verification/flexcache-gcnv-data-path.md` in S3-Burst-on-ONTAP-Files](https://github.com/Yoshiki0705/S3-Burst-on-ONTAP-Files/blob/8a360f2b0889cab0715619d2c57598f27a57920a/docs/en/verification/flexcache-gcnv-data-path.md).
 > Commands and architecture are based on official documentation and patterns validated in Guide 01/02 (same-region / cross-region FSx for ONTAP).
 > External environment required for full validation — see BACKLOG items 7–12.
 
@@ -351,7 +370,8 @@ gcloud netapp storage-pools delete gcnv-demo-pool \
 
 ---
 
-> ⚠️ **Validation Status**: Procedure-level guide (not yet E2E validated in a live environment).
+> ⚠️ **Validation Status**: Procedure-level guide. The steps in this guide were not run in a live environment.
+> On 2026-12-17, a separate repository (S3-Burst-on-ONTAP-Files) measured peering with FSx for ONTAP as the origin and GCNV (ONTAP mode) as the cache, and NFS / SMB / S3 Access Points through FlexCache. The record is [`docs/en/verification/flexcache-gcnv-data-path.md` in S3-Burst-on-ONTAP-Files](https://github.com/Yoshiki0705/S3-Burst-on-ONTAP-Files/blob/8a360f2b0889cab0715619d2c57598f27a57920a/docs/en/verification/flexcache-gcnv-data-path.md).
 > Commands and architecture are based on official documentation and patterns validated in Guide 01/02 (same-region / cross-region FSx for ONTAP).
 > External environment required for full validation — see BACKLOG items 7–12.
 
