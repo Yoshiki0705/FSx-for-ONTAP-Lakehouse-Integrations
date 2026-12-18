@@ -3,16 +3,20 @@
 # Demo Guide 06: FlexCache GCNV (FSx for ONTAP → Google Cloud NetApp Volumes)
 
 > **Time Required**: ~90min(if VPN already configured)
-> **Cost**: ~$15–25（AWS + GCP combined, if deleted after verification）
+> **Cost**: about $15 to $25 (AWS and Google Cloud combined, if deleted after verification)
 > **Audience**: engineers exploring GCP native storage + AWS data integration
-> **ONTAP Version**: FSx 9.17.1+ / GCNV（Google-managed、バージョン自動）
+> **ONTAP Version**: FSx for ONTAP 9.17.1+ / GCNV (managed by Google, version updated automatically)
 
 ---
 
-> ⚠️ **Validation Status**: Procedure-level guide. The steps in this guide were not run in a live environment.
-> On 2026-12-17, a separate repository (S3-Burst-on-ONTAP-Files) measured peering with FSx for ONTAP as the origin and GCNV (ONTAP mode) as the cache, and NFS / SMB / S3 Access Points through FlexCache. The record is [`docs/en/verification/flexcache-gcnv-data-path.md` in S3-Burst-on-ONTAP-Files](https://github.com/Yoshiki0705/S3-Burst-on-ONTAP-Files/blob/8a360f2b0889cab0715619d2c57598f27a57920a/docs/en/verification/flexcache-gcnv-data-path.md).
-> Commands and architecture are based on official documentation and patterns validated in Guide 01/02 (same-region / cross-region FSx for ONTAP).
-> External environment required for full validation — see BACKLOG items 7–12.
+## Validation Status of This Guide
+
+This is a procedure-level guide. The steps in this guide were not run in a live environment.
+
+- **Measurement in another repository**: On 2026-12-17, a separate repository (S3-Burst-on-ONTAP-Files) measured peering with FSx for ONTAP as the origin and GCNV (ONTAP mode) as the cache, and NFS / SMB / S3 Access Points through FlexCache, once on real systems. The record is [`docs/en/verification/flexcache-gcnv-data-path.md` in S3-Burst-on-ONTAP-Files](https://github.com/Yoshiki0705/S3-Burst-on-ONTAP-Files/blob/8a360f2b0889cab0715619d2c57598f27a57920a/docs/en/verification/flexcache-gcnv-data-path.md). That measurement did not run the steps of this guide.
+- **Basis of the steps**: The commands and architecture are based on official documentation and on patterns validated in Guide 01/02 (same-region / cross-region FSx for ONTAP).
+- **Where the measurement differs from the steps**: The measured environment differs from the steps in this guide, for example in the Step 2 service level and in how the cluster peer is created. The differences are in the notes under Step 3 and Step 5.
+- **Validation not yet done**: Full validation needs an external environment. The items are 7 to 12 in the [BACKLOG](../BACKLOG.md); the one for this guide is item 9 (GCNV validation, Guides 06 and 11). Item 9 is still open in the BACKLOG.
 
 
 ## What This Demo Validates
@@ -69,10 +73,6 @@ flowchart LR
 
 ---
 
-> ⚠️ **Validation Status**: Procedure-level guide. The steps in this guide were not run in a live environment.
-> On 2026-12-17, a separate repository (S3-Burst-on-ONTAP-Files) measured peering with FSx for ONTAP as the origin and GCNV (ONTAP mode) as the cache, and NFS / SMB / S3 Access Points through FlexCache. The record is [`docs/en/verification/flexcache-gcnv-data-path.md` in S3-Burst-on-ONTAP-Files](https://github.com/Yoshiki0705/S3-Burst-on-ONTAP-Files/blob/8a360f2b0889cab0715619d2c57598f27a57920a/docs/en/verification/flexcache-gcnv-data-path.md).
-> Commands and architecture are based on official documentation and patterns validated in Guide 01/02 (same-region / cross-region FSx for ONTAP).
-> External environment required for full validation — see BACKLOG items 7–12.
 
 
 ## Prerequisites
@@ -94,10 +94,6 @@ flowchart LR
 
 ---
 
-> ⚠️ **Validation Status**: Procedure-level guide. The steps in this guide were not run in a live environment.
-> On 2026-12-17, a separate repository (S3-Burst-on-ONTAP-Files) measured peering with FSx for ONTAP as the origin and GCNV (ONTAP mode) as the cache, and NFS / SMB / S3 Access Points through FlexCache. The record is [`docs/en/verification/flexcache-gcnv-data-path.md` in S3-Burst-on-ONTAP-Files](https://github.com/Yoshiki0705/S3-Burst-on-ONTAP-Files/blob/8a360f2b0889cab0715619d2c57598f27a57920a/docs/en/verification/flexcache-gcnv-data-path.md).
-> Commands and architecture are based on official documentation and patterns validated in Guide 01/02 (same-region / cross-region FSx for ONTAP).
-> External environment required for full validation — see BACKLOG items 7–12.
 
 
 ## Step 0: Set Environment Variables
@@ -122,10 +118,6 @@ export ORIGIN_VOL="vol_gcnv_origin"
 
 ---
 
-> ⚠️ **Validation Status**: Procedure-level guide. The steps in this guide were not run in a live environment.
-> On 2026-12-17, a separate repository (S3-Burst-on-ONTAP-Files) measured peering with FSx for ONTAP as the origin and GCNV (ONTAP mode) as the cache, and NFS / SMB / S3 Access Points through FlexCache. The record is [`docs/en/verification/flexcache-gcnv-data-path.md` in S3-Burst-on-ONTAP-Files](https://github.com/Yoshiki0705/S3-Burst-on-ONTAP-Files/blob/8a360f2b0889cab0715619d2c57598f27a57920a/docs/en/verification/flexcache-gcnv-data-path.md).
-> Commands and architecture are based on official documentation and patterns validated in Guide 01/02 (same-region / cross-region FSx for ONTAP).
-> External environment required for full validation — see BACKLOG items 7–12.
 
 
 ## Step 1: GCP HA VPN 設定
@@ -142,10 +134,6 @@ gcloud compute vpn-tunnels describe <tunnel-name> \
 
 ---
 
-> ⚠️ **Validation Status**: Procedure-level guide. The steps in this guide were not run in a live environment.
-> On 2026-12-17, a separate repository (S3-Burst-on-ONTAP-Files) measured peering with FSx for ONTAP as the origin and GCNV (ONTAP mode) as the cache, and NFS / SMB / S3 Access Points through FlexCache. The record is [`docs/en/verification/flexcache-gcnv-data-path.md` in S3-Burst-on-ONTAP-Files](https://github.com/Yoshiki0705/S3-Burst-on-ONTAP-Files/blob/8a360f2b0889cab0715619d2c57598f27a57920a/docs/en/verification/flexcache-gcnv-data-path.md).
-> Commands and architecture are based on official documentation and patterns validated in Guide 01/02 (same-region / cross-region FSx for ONTAP).
-> External environment required for full validation — see BACKLOG items 7–12.
 
 
 ## Step 2: Create GCNV Storage Pool
@@ -181,10 +169,6 @@ Created storage pool [gcnv-demo-pool].
 
 ---
 
-> ⚠️ **Validation Status**: Procedure-level guide. The steps in this guide were not run in a live environment.
-> On 2026-12-17, a separate repository (S3-Burst-on-ONTAP-Files) measured peering with FSx for ONTAP as the origin and GCNV (ONTAP mode) as the cache, and NFS / SMB / S3 Access Points through FlexCache. The record is [`docs/en/verification/flexcache-gcnv-data-path.md` in S3-Burst-on-ONTAP-Files](https://github.com/Yoshiki0705/S3-Burst-on-ONTAP-Files/blob/8a360f2b0889cab0715619d2c57598f27a57920a/docs/en/verification/flexcache-gcnv-data-path.md).
-> Commands and architecture are based on official documentation and patterns validated in Guide 01/02 (same-region / cross-region FSx for ONTAP).
-> External environment required for full validation — see BACKLOG items 7–12.
 
 
 ## Step 3: Create GCNV FlexCache Volume
@@ -230,15 +214,11 @@ gcloud netapp volumes create gcnv-cache-vol \
 > **Note (found in the 2026-12-17 measurement; differs from the steps in this guide)**:
 > - The measurement used an ONTAP-mode storage pool (Flex service level, Unified, zonal), not the `PREMIUM` service level in the Step 2 example. `gcloud netapp storage-pools execute` against an ONTAP-mode pool takes a zone in `--location`. Passing a Region returned 0 items
 > - The minimum size of the cache (FlexCache) on the GCNV side is 100 GB. 20 GB made the job fail, and the error states the minimum. A failed volume name could not be reused for 180 seconds
-> - The cluster peer could not be made with the CLI proxy, because `cluster peer create` needs interactive input. It was made with ONTAP REST through Google's proxy API. The passphrase is not a value AWS issues: the ARN of a Secrets Manager secret was given to AWS and the same value was placed in Google Secret Manager
+> - The cluster peer could not be made with the CLI proxy, because `cluster peer create` needs interactive input. It was made with ONTAP REST through Google's proxy API. The passphrase is not a value AWS issues. AWS was given the ARN of a Secrets Manager secret, and the same value was placed in Google Secret Manager
 > - Details are in "What was learned while rebuilding the setup" in [`docs/en/verification/flexcache-gcnv-data-path.md` in S3-Burst-on-ONTAP-Files](https://github.com/Yoshiki0705/S3-Burst-on-ONTAP-Files/blob/8a360f2b0889cab0715619d2c57598f27a57920a/docs/en/verification/flexcache-gcnv-data-path.md)
 
 ---
 
-> ⚠️ **Validation Status**: Procedure-level guide. The steps in this guide were not run in a live environment.
-> On 2026-12-17, a separate repository (S3-Burst-on-ONTAP-Files) measured peering with FSx for ONTAP as the origin and GCNV (ONTAP mode) as the cache, and NFS / SMB / S3 Access Points through FlexCache. The record is [`docs/en/verification/flexcache-gcnv-data-path.md` in S3-Burst-on-ONTAP-Files](https://github.com/Yoshiki0705/S3-Burst-on-ONTAP-Files/blob/8a360f2b0889cab0715619d2c57598f27a57920a/docs/en/verification/flexcache-gcnv-data-path.md).
-> Commands and architecture are based on official documentation and patterns validated in Guide 01/02 (same-region / cross-region FSx for ONTAP).
-> External environment required for full validation — see BACKLOG items 7–12.
 
 
 ## Step 4: Origin Volume + S3 AP + Lambda Writer（AWS  side）
@@ -247,10 +227,6 @@ gcloud netapp volumes create gcnv-cache-vol \
 
 ---
 
-> ⚠️ **Validation Status**: Procedure-level guide. The steps in this guide were not run in a live environment.
-> On 2026-12-17, a separate repository (S3-Burst-on-ONTAP-Files) measured peering with FSx for ONTAP as the origin and GCNV (ONTAP mode) as the cache, and NFS / SMB / S3 Access Points through FlexCache. The record is [`docs/en/verification/flexcache-gcnv-data-path.md` in S3-Burst-on-ONTAP-Files](https://github.com/Yoshiki0705/S3-Burst-on-ONTAP-Files/blob/8a360f2b0889cab0715619d2c57598f27a57920a/docs/en/verification/flexcache-gcnv-data-path.md).
-> Commands and architecture are based on official documentation and patterns validated in Guide 01/02 (same-region / cross-region FSx for ONTAP).
-> External environment required for full validation — see BACKLOG items 7–12.
 
 
 ## Step 5: NFSv3 Verification（GCE インスタンス）
@@ -289,9 +265,9 @@ cat /mnt/gcnv_cache/demo-data/sensor-001.json | jq .
 }
 ```
 
-> **Note (corrected)**: GCNV FlexCache is not read-only. With the default write-around, a write to the cache is forwarded to the origin and committed there. If a write returns `Permission denied`, the cause is not read-only but the **origin (AWS) volume's UNIX permissions**: when the origin root is `root:root` `755`, a write from an ordinary user is refused. Align the writing user's UID/GID with the origin owner (see "Cross-cloud build and peering" below).
+> **Note**: GCNV FlexCache is not read-only. With the default write-around, a write to the cache is forwarded to the origin and committed there. If a write returns `Permission denied`, the cause is not read-only but the **origin (AWS) volume's UNIX permissions**: when the origin root is `root:root` `755`, a write from an ordinary user is refused. Set the owner of the origin volume to the UID/GID of the user who needs to write (see "Cross-cloud build and peering" below).
 
-> **Note (found in the 2026-12-17 measurement)**: The default export policy of a GCNV SVM had 0 rules. To read over NFS, add a rule that allows the client range. The LIF for NAS is the one named `ilbnas`; mounting over NFS against the LIF named `san` stopped without a response.
+> **Note (found in the 2026-12-17 measurement)**: The default export policy of a GCNV SVM had 0 rules. To read over NFS, add a rule that allows the client address range to the export policy. The LIF for NAS is the one named `ilbnas`; mounting over NFS against the LIF named `san` stopped without a response.
 
 ```bash
 # Write test (succeeds when the origin-side permissions allow it)
@@ -302,10 +278,6 @@ cat /mnt/gcnv_cache/demo-data/write-test.txt
 
 ---
 
-> ⚠️ **Validation Status**: Procedure-level guide. The steps in this guide were not run in a live environment.
-> On 2026-12-17, a separate repository (S3-Burst-on-ONTAP-Files) measured peering with FSx for ONTAP as the origin and GCNV (ONTAP mode) as the cache, and NFS / SMB / S3 Access Points through FlexCache. The record is [`docs/en/verification/flexcache-gcnv-data-path.md` in S3-Burst-on-ONTAP-Files](https://github.com/Yoshiki0705/S3-Burst-on-ONTAP-Files/blob/8a360f2b0889cab0715619d2c57598f27a57920a/docs/en/verification/flexcache-gcnv-data-path.md).
-> Commands and architecture are based on official documentation and patterns validated in Guide 01/02 (same-region / cross-region FSx for ONTAP).
-> External environment required for full validation — see BACKLOG items 7–12.
 
 
 ## Step 6: Origin 更新 → Cache 反映テスト
@@ -325,10 +297,6 @@ ls /mnt/gcnv_cache/demo-data/gcnv-test/
 
 ---
 
-> ⚠️ **Validation Status**: Procedure-level guide. The steps in this guide were not run in a live environment.
-> On 2026-12-17, a separate repository (S3-Burst-on-ONTAP-Files) measured peering with FSx for ONTAP as the origin and GCNV (ONTAP mode) as the cache, and NFS / SMB / S3 Access Points through FlexCache. The record is [`docs/en/verification/flexcache-gcnv-data-path.md` in S3-Burst-on-ONTAP-Files](https://github.com/Yoshiki0705/S3-Burst-on-ONTAP-Files/blob/8a360f2b0889cab0715619d2c57598f27a57920a/docs/en/verification/flexcache-gcnv-data-path.md).
-> Commands and architecture are based on official documentation and patterns validated in Guide 01/02 (same-region / cross-region FSx for ONTAP).
-> External environment required for full validation — see BACKLOG items 7–12.
 
 
 ## Cleanup
@@ -352,10 +320,6 @@ gcloud netapp storage-pools delete gcnv-demo-pool \
 
 ---
 
-> ⚠️ **Validation Status**: Procedure-level guide. The steps in this guide were not run in a live environment.
-> On 2026-12-17, a separate repository (S3-Burst-on-ONTAP-Files) measured peering with FSx for ONTAP as the origin and GCNV (ONTAP mode) as the cache, and NFS / SMB / S3 Access Points through FlexCache. The record is [`docs/en/verification/flexcache-gcnv-data-path.md` in S3-Burst-on-ONTAP-Files](https://github.com/Yoshiki0705/S3-Burst-on-ONTAP-Files/blob/8a360f2b0889cab0715619d2c57598f27a57920a/docs/en/verification/flexcache-gcnv-data-path.md).
-> Commands and architecture are based on official documentation and patterns validated in Guide 01/02 (same-region / cross-region FSx for ONTAP).
-> External environment required for full validation — see BACKLOG items 7–12.
 
 
 ## Troubleshooting
@@ -370,10 +334,6 @@ gcloud netapp storage-pools delete gcnv-demo-pool \
 
 ---
 
-> ⚠️ **Validation Status**: Procedure-level guide. The steps in this guide were not run in a live environment.
-> On 2026-12-17, a separate repository (S3-Burst-on-ONTAP-Files) measured peering with FSx for ONTAP as the origin and GCNV (ONTAP mode) as the cache, and NFS / SMB / S3 Access Points through FlexCache. The record is [`docs/en/verification/flexcache-gcnv-data-path.md` in S3-Burst-on-ONTAP-Files](https://github.com/Yoshiki0705/S3-Burst-on-ONTAP-Files/blob/8a360f2b0889cab0715619d2c57598f27a57920a/docs/en/verification/flexcache-gcnv-data-path.md).
-> Commands and architecture are based on official documentation and patterns validated in Guide 01/02 (same-region / cross-region FSx for ONTAP).
-> External environment required for full validation — see BACKLOG items 7–12.
 
 
 ## Cross-cloud build and peering (supplement)
@@ -401,7 +361,7 @@ When connecting AWS and GCP over HA VPN to build FlexCache, the following matter
 
 ### Writes and origin permissions
 
-- **A write follows the origin (AWS) UNIX permissions.** If the origin volume root stays `root:root` `755`, a write from an ordinary user on the GCP side returns `Permission denied`. Align the writing user's UID/GID with the origin owner. `777` is a temporary triage step; for a durable setting, scope the owner and return to `755`.
+- **A write follows the origin (AWS) UNIX permissions.** If the origin volume root stays `root:root` `755`, a write from an ordinary user on the GCP side returns `Permission denied`. Set the owner of the origin volume to the UID/GID of the user who needs to write. `777` is a temporary triage step; for a durable setting, scope the owner and return to `755`.
 
 Source (third-party article, origin): a Qiita series on building HA VPN / peering / FlexCache for GCNV ONTAP-mode (author handle: lewip, a 3-part series and others). The claims in this section are verified against the primary sources above.
 

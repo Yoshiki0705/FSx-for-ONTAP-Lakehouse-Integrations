@@ -152,7 +152,6 @@ integrations/snapmirror-flexcache-multicloud/docs/en/demo-guide-02-flexcache-cro
 integrations/snapmirror-flexcache-multicloud/docs/en/demo-guide-03-flexcache-on-premises.md 1
 integrations/snapmirror-flexcache-multicloud/docs/en/demo-guide-04-flexcache-cvo-gcp.md 1
 integrations/snapmirror-flexcache-multicloud/docs/en/demo-guide-05-flexcache-cvo-azure.md 1
-integrations/snapmirror-flexcache-multicloud/docs/en/demo-guide-06-flexcache-gcnv.md 1
 integrations/snapmirror-flexcache-multicloud/docs/en/demo-guide-07-snapmirror-cross-region.md 16
 integrations/snapmirror-flexcache-multicloud/docs/en/demo-guide-08-snapmirror-on-premises.md 1
 integrations/snapmirror-flexcache-multicloud/docs/en/demo-guide-09-snapmirror-cvo-gcp.md 1
@@ -166,7 +165,6 @@ integrations/snapmirror-flexcache-multicloud/docs/ja/demo-guide-02-flexcache-cro
 integrations/snapmirror-flexcache-multicloud/docs/ja/demo-guide-03-flexcache-on-premises.md 1
 integrations/snapmirror-flexcache-multicloud/docs/ja/demo-guide-04-flexcache-cvo-gcp.md 1
 integrations/snapmirror-flexcache-multicloud/docs/ja/demo-guide-05-flexcache-cvo-azure.md 1
-integrations/snapmirror-flexcache-multicloud/docs/ja/demo-guide-06-flexcache-gcnv.md 1
 integrations/snapmirror-flexcache-multicloud/docs/ja/demo-guide-07-snapmirror-cross-region.md 13
 integrations/snapmirror-flexcache-multicloud/docs/ja/demo-guide-08-snapmirror-on-premises.md 1
 integrations/snapmirror-flexcache-multicloud/docs/ja/demo-guide-09-snapmirror-cvo-gcp.md 1
