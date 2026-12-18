@@ -5,14 +5,18 @@
 > **所要時間**: 約90分（VPN 構成済みの場合）
 > **コスト**: ~$15–25（AWS + GCP 合算、検証後に削除する場合）
 > **対象読者**: GCP ネイティブストレージと AWS データ連携を検討するエンジニア
-> **ONTAP バージョン**: FSx 9.17.1+ / GCNV（Google 管理、バージョン自動）
+> **ONTAP バージョン**: FSx for ONTAP 9.17.1 以降 / GCNV（Google 管理、バージョン自動）
 
 ---
 
-> ⚠️ **検証ステータス**: 手順レベルのガイド。このガイドの手順そのものは、実環境では実行していません。
-> 2026-12-17 に、別リポジトリ（S3-Burst-on-ONTAP-Files）で、FSx for ONTAP を Origin、GCNV（ONTAP モード）を Cache とするピアリングと、FlexCache 経由の NFS / SMB / S3 Access Points の測定を実施しました。記録は [S3-Burst-on-ONTAP-Files の `docs/ja/verification/flexcache-gcnv-data-path.md`](https://github.com/Yoshiki0705/S3-Burst-on-ONTAP-Files/blob/8a360f2b0889cab0715619d2c57598f27a57920a/docs/ja/verification/flexcache-gcnv-data-path.md) にあります。
-> コマンドとアーキテクチャは公式ドキュメントおよび Guide 01/02（同一リージョン / クロスリージョン FSx for ONTAP）で検証済みのパターンに基づいています。
-> 完全な検証には外部環境が必要です — BACKLOG items 7–12 を参照。
+## このガイドの検証の状態
+
+手順レベルのガイドです。このガイドの手順そのものは、実環境では実行していません。
+
+- **別リポジトリの測定**: 2026-12-17 に、別リポジトリ（S3-Burst-on-ONTAP-Files）で、FSx for ONTAP を Origin、GCNV（ONTAP モード）を Cache とするピアリングと、FlexCache 経由の NFS / SMB / S3 Access Points の測定を、実機で 1 回実施しました。記録は [S3-Burst-on-ONTAP-Files の `docs/ja/verification/flexcache-gcnv-data-path.md`](https://github.com/Yoshiki0705/S3-Burst-on-ONTAP-Files/blob/fcb52268a8da28bed411bbb90124d6e91455a0b9/docs/ja/verification/flexcache-gcnv-data-path.md) にあります。この測定は、このガイドの手順を実行したものではありません。
+- **手順の根拠**: コマンドとアーキテクチャは、公式ドキュメントと、Guide 01/02（同一リージョン / クロスリージョンの FSx for ONTAP）で検証済みのパターンに基づいています。
+- **手順と食い違う点**: 測定の環境は、Step 2 のサービスレベル、クラスタピアの作成方法などで、このガイドの手順と違います。違う点は Step 3 と Step 5 の「注意」に書きました。
+- **未実施の検証**: 完全な検証には、外部環境が必要です。必要な項目は [BACKLOG](../BACKLOG.md) の項目 7〜12 にあり、このガイドに当たるのは項目 9（GCNV の検証、Guide 06 と 11）です。項目 9 は、BACKLOG では未完了のままです。
 
 
 ## このデモで検証すること
@@ -48,12 +52,12 @@ flowchart LR
 ```
 
 
-**重要な制約（2026-11-04 に一次資料で見直し）:**
+**主な制約**（Google Cloud、NetApp の公式ドキュメントで確認、2026-11-04）:
 
 | 制約 | 詳細 |
 |------|------|
-| Origin になれるのは ONTAP モードのみ | 通常モードの GCNV ボリュームは Cache 専用。**Flex Unified ONTAP モードのボリュームは Origin にもなれる**（[GCP: FlexCache overview](https://docs.cloud.google.com/netapp/volumes/docs/configure-and-use/volumes/cache-ontap-volumes/overview)） |
-| NFSv3 を本線とする | 本デモは NFSv3。Cache への NFSv4 アクセスは ONTAP 9.10.1 以降 |
+| Origin にできるのは ONTAP モードのボリュームだけ | それ以外の GCNV ボリュームは Cache にしかなれません。**Flex Unified の ONTAP モードのボリュームは、Origin にもなれます**（[GCP: FlexCache overview](https://docs.cloud.google.com/netapp/volumes/docs/configure-and-use/volumes/cache-ontap-volumes/overview)） |
+| 本デモは NFSv3 でマウントする | Google のドキュメントは、Cache ボリュームが NFSv4.2 に対応しないと書いています（[GCP: Create a FlexCache volume](https://docs.cloud.google.com/netapp/volumes/docs/configure-and-use/volumes/cache-ontap-volumes/create-flexcache-volume)、2026-12-18 に全文を確認）。NFSv4.0 と 4.1 の可否は、このドキュメントに記述がなく、確認していません |
 | read-only ではない（write-around） | **GCNV FlexCache は書き込み可能。** 既定の write-around では、Cache への書き込みが Origin に転送されて確定する。write-back は別オプション（ONTAP 9.15.1 以降）。書き込みが拒否される典型原因は read-only ではなく、Origin 側の UNIX パーミッション（後述） |
 | 管理経路は 2 つ | ONTAP モードは SSH / System Manager 直結不可。`gcloud netapp storage-pools execute`（CLI プロキシ）と Google プロキシ API（ONTAP REST）で操作する |
 
@@ -67,10 +71,6 @@ flowchart LR
 
 ---
 
-> ⚠️ **検証ステータス**: 手順レベルのガイド。このガイドの手順そのものは、実環境では実行していません。
-> 2026-12-17 に、別リポジトリ（S3-Burst-on-ONTAP-Files）で、FSx for ONTAP を Origin、GCNV（ONTAP モード）を Cache とするピアリングと、FlexCache 経由の NFS / SMB / S3 Access Points の測定を実施しました。記録は [S3-Burst-on-ONTAP-Files の `docs/ja/verification/flexcache-gcnv-data-path.md`](https://github.com/Yoshiki0705/S3-Burst-on-ONTAP-Files/blob/8a360f2b0889cab0715619d2c57598f27a57920a/docs/ja/verification/flexcache-gcnv-data-path.md) にあります。
-> コマンドとアーキテクチャは公式ドキュメントおよび Guide 01/02（同一リージョン / クロスリージョン FSx for ONTAP）で検証済みのパターンに基づいています。
-> 完全な検証には外部環境が必要です — BACKLOG items 7–12 を参照。
 
 
 ## 前提条件
@@ -92,10 +92,6 @@ flowchart LR
 
 ---
 
-> ⚠️ **検証ステータス**: 手順レベルのガイド。このガイドの手順そのものは、実環境では実行していません。
-> 2026-12-17 に、別リポジトリ（S3-Burst-on-ONTAP-Files）で、FSx for ONTAP を Origin、GCNV（ONTAP モード）を Cache とするピアリングと、FlexCache 経由の NFS / SMB / S3 Access Points の測定を実施しました。記録は [S3-Burst-on-ONTAP-Files の `docs/ja/verification/flexcache-gcnv-data-path.md`](https://github.com/Yoshiki0705/S3-Burst-on-ONTAP-Files/blob/8a360f2b0889cab0715619d2c57598f27a57920a/docs/ja/verification/flexcache-gcnv-data-path.md) にあります。
-> コマンドとアーキテクチャは公式ドキュメントおよび Guide 01/02（同一リージョン / クロスリージョン FSx for ONTAP）で検証済みのパターンに基づいています。
-> 完全な検証には外部環境が必要です — BACKLOG items 7–12 を参照。
 
 
 ## Step 0: 環境変数の設定
@@ -120,10 +116,6 @@ export ORIGIN_VOL="vol_gcnv_origin"
 
 ---
 
-> ⚠️ **検証ステータス**: 手順レベルのガイド。このガイドの手順そのものは、実環境では実行していません。
-> 2026-12-17 に、別リポジトリ（S3-Burst-on-ONTAP-Files）で、FSx for ONTAP を Origin、GCNV（ONTAP モード）を Cache とするピアリングと、FlexCache 経由の NFS / SMB / S3 Access Points の測定を実施しました。記録は [S3-Burst-on-ONTAP-Files の `docs/ja/verification/flexcache-gcnv-data-path.md`](https://github.com/Yoshiki0705/S3-Burst-on-ONTAP-Files/blob/8a360f2b0889cab0715619d2c57598f27a57920a/docs/ja/verification/flexcache-gcnv-data-path.md) にあります。
-> コマンドとアーキテクチャは公式ドキュメントおよび Guide 01/02（同一リージョン / クロスリージョン FSx for ONTAP）で検証済みのパターンに基づいています。
-> 完全な検証には外部環境が必要です — BACKLOG items 7–12 を参照。
 
 
 ## Step 1: GCP HA VPN 設定
@@ -140,10 +132,6 @@ gcloud compute vpn-tunnels describe <tunnel-name> \
 
 ---
 
-> ⚠️ **検証ステータス**: 手順レベルのガイド。このガイドの手順そのものは、実環境では実行していません。
-> 2026-12-17 に、別リポジトリ（S3-Burst-on-ONTAP-Files）で、FSx for ONTAP を Origin、GCNV（ONTAP モード）を Cache とするピアリングと、FlexCache 経由の NFS / SMB / S3 Access Points の測定を実施しました。記録は [S3-Burst-on-ONTAP-Files の `docs/ja/verification/flexcache-gcnv-data-path.md`](https://github.com/Yoshiki0705/S3-Burst-on-ONTAP-Files/blob/8a360f2b0889cab0715619d2c57598f27a57920a/docs/ja/verification/flexcache-gcnv-data-path.md) にあります。
-> コマンドとアーキテクチャは公式ドキュメントおよび Guide 01/02（同一リージョン / クロスリージョン FSx for ONTAP）で検証済みのパターンに基づいています。
-> 完全な検証には外部環境が必要です — BACKLOG items 7–12 を参照。
 
 
 ## Step 2: GCNV Storage Pool の作成
@@ -179,15 +167,13 @@ Created storage pool [gcnv-demo-pool].
 
 ---
 
-> ⚠️ **検証ステータス**: 手順レベルのガイド。このガイドの手順そのものは、実環境では実行していません。
-> 2026-12-17 に、別リポジトリ（S3-Burst-on-ONTAP-Files）で、FSx for ONTAP を Origin、GCNV（ONTAP モード）を Cache とするピアリングと、FlexCache 経由の NFS / SMB / S3 Access Points の測定を実施しました。記録は [S3-Burst-on-ONTAP-Files の `docs/ja/verification/flexcache-gcnv-data-path.md`](https://github.com/Yoshiki0705/S3-Burst-on-ONTAP-Files/blob/8a360f2b0889cab0715619d2c57598f27a57920a/docs/ja/verification/flexcache-gcnv-data-path.md) にあります。
-> コマンドとアーキテクチャは公式ドキュメントおよび Guide 01/02（同一リージョン / クロスリージョン FSx for ONTAP）で検証済みのパターンに基づいています。
-> 完全な検証には外部環境が必要です — BACKLOG items 7–12 を参照。
 
 
 ## Step 3: GCNV FlexCache Volume の作成
 
-GCNV の FlexCache は `gcloud` CLI または GCP Console から作成します。Origin として FSx for ONTAP の Intercluster LIF を指定します。
+GCNV の Cache は、`gcloud netapp volumes create` の `--cache-parameters` に、Origin のクラスタ名、SVM 名、ボリューム名、Intercluster LIF の IP アドレスを渡して作ります。作成後に、Origin 側（FSx for ONTAP）でクラスタピアと SVM ピアを作ります（[GCP: Create a FlexCache volume](https://docs.cloud.google.com/netapp/volumes/docs/configure-and-use/volumes/cache-ontap-volumes/create-flexcache-volume)、2026-12-18 に全文を確認）。
+
+> **この Step のコマンドは、Google のドキュメントに沿って書いたもので、実環境では実行していません。**
 
 ```bash
 # FSx for ONTAP の Intercluster LIF を取得
@@ -204,39 +190,45 @@ AWS_IC_LIFS=$(curl -sk -u "${ONTAP_USER}:${ONTAP_PASS}" \
   "https://${MGMT_IP}/api/network/ip/interfaces?services=intercluster_core&fields=ip.address" \
   | jq -r '.records[].ip.address')
 echo "AWS Intercluster LIFs: $AWS_IC_LIFS"
+
+# --cache-parameters に渡す Origin の情報（IP アドレスは # 区切り）
+ORIGIN_CLUSTER=$(curl -sk -u "${ONTAP_USER}:${ONTAP_PASS}" \
+  "https://${MGMT_IP}/api/cluster?fields=name" | jq -r '.name')
+PEER_IPS=$(echo "$AWS_IC_LIFS" | paste -sd '#' -)
 ```
 
 ```bash
-# GCNV FlexCache Volume 作成
-# ※ GCNV FlexCache は Google Cloud Console または API 経由で作成
-# 以下は gcloud netapp volumes create の例（FlexCache パラメータは GA 時点で確認）
-
+# GCNV の Cache ボリューム作成（--cache-parameters が Cache であることと Origin を指定する）
 gcloud netapp volumes create gcnv-cache-vol \
   --location "$GCP_REGION" \
   --capacity 1024 \
   --storage-pool gcnv-demo-pool \
   --protocols NFSv3 \
   --share-name gcnv_cache \
+  --snapshot-directory=false \
+  --multiple-endpoints=true \
+  --cache-parameters="peer-volume-name=${ORIGIN_VOL},peer-svm-name=${SVM_NAME_AWS},peer-cluster-name=${ORIGIN_CLUSTER},peer-ip-addresses=${PEER_IPS}" \
   --project "$GCP_PROJECT"
 
-# ※ FlexCache Origin の設定は GCNV の Replication / Cache 機能経由で構成
-# 詳細は GCP Console > NetApp Volumes > Volume > Create Cache を参照
+# ピアリングの状態を読む。cacheState が PENDING_CLUSTER_PEERING / PENDING_SVM_PEERING の間は、
+# 出力の command に示された cluster peer create / vserver peer create を Origin 側で実行し、
+# 1 分待ってから読み直す。PEERED になれば作成完了
+gcloud netapp volumes describe gcnv-cache-vol \
+  --location "$GCP_REGION" --project "$GCP_PROJECT"
 ```
 
 > **注意**: GCNV FlexCache の作成手順は Google Cloud のリリース状況により異なる場合があります。最新の手順は [GCNV Documentation](https://cloud.google.com/netapp/volumes/docs) を参照してください。
 
-> **注意（2026-12-17 の測定で分かったこと。このガイドの手順とは異なる点）**:
-> - 測定は ONTAP モードのストレージ プール（Flex サービスレベル、Unified、ゾーナル）で行いました。Step 2 の例のサービスレベル `PREMIUM` ではありません。ONTAP モードのプールへの `gcloud netapp storage-pools execute` は、`--location` にゾーンを渡します。リージョンを渡すと 0 件になりました
+> **注意（ONTAP モードのストレージ プールでの違い）**: 次の観測は、2026-12-17 に別リポジトリの測定で、ONTAP モードのストレージ プール（Flex サービスレベル、Unified、ゾーナル）を使って 1 回得たものです。Step 2 の `PREMIUM` のストレージ プールとは条件が違います。
+> - Origin ボリュームでは、アクセス時刻の更新（`-atime-update`）を無効にします。Google のドキュメントが要求しています。測定の Origin は、元から無効でした
+> - Google のドキュメントは、ONTAP モードのボリュームの Cache を、クラスタと SVM のピアリングのあとに、ONTAP の `volume flexcache create` で作ると書いています（2026-12-18 に確認）。上の `gcloud netapp volumes create` とは別の経路です
+> - ONTAP モードのストレージ プールに `gcloud netapp storage-pools execute` を実行するときは、`--location` にゾーンを渡します。リージョンを渡すと、結果が 0 件になりました
 > - GCNV 側の Cache（FlexCache）の最小サイズは 100 GB です。20 GB ではジョブが失敗し、エラーに最小値が出ました。失敗したボリューム名は 180 秒間は再利用できませんでした
-> - クラスタピアは、CLI プロキシの `cluster peer create` が対話入力を要するため使えず、ONTAP REST（Google のプロキシ API）で作りました。パスフレーズは AWS が発行する値ではなく、Secrets Manager のシークレットの ARN を渡し、同じ値を Google の Secret Manager にも置きました
-> - 詳細は [S3-Burst-on-ONTAP-Files の `docs/ja/verification/flexcache-gcnv-data-path.md`](https://github.com/Yoshiki0705/S3-Burst-on-ONTAP-Files/blob/8a360f2b0889cab0715619d2c57598f27a57920a/docs/ja/verification/flexcache-gcnv-data-path.md) の「再構築の手順で分かったこと」にあります
+> - クラスタピアは、CLI プロキシの `cluster peer create` が対話入力を要するため使えず、ONTAP REST（Google のプロキシ API）で作りました。パスフレーズは AWS が発行する値ではありません。AWS には Secrets Manager のシークレットの ARN を渡し、同じ値を Google の Secret Manager にも置きました。GCNV 側の `-generate-passphrase` は、パスフレーズが 1 時間で失効し、値が画面に出るため、使いませんでした。AWS 側のクラスタピアと SVM ピアは、AWS の API（`create-cluster-peer` と `create-storage-virtual-machine-peer`）で作れました
+> - 詳細は [S3-Burst-on-ONTAP-Files の `docs/ja/verification/flexcache-gcnv-data-path.md`](https://github.com/Yoshiki0705/S3-Burst-on-ONTAP-Files/blob/fcb52268a8da28bed411bbb90124d6e91455a0b9/docs/ja/verification/flexcache-gcnv-data-path.md) の「設計時の考慮事項」と「つまずきと回避」にあります
 
 ---
 
-> ⚠️ **検証ステータス**: 手順レベルのガイド。このガイドの手順そのものは、実環境では実行していません。
-> 2026-12-17 に、別リポジトリ（S3-Burst-on-ONTAP-Files）で、FSx for ONTAP を Origin、GCNV（ONTAP モード）を Cache とするピアリングと、FlexCache 経由の NFS / SMB / S3 Access Points の測定を実施しました。記録は [S3-Burst-on-ONTAP-Files の `docs/ja/verification/flexcache-gcnv-data-path.md`](https://github.com/Yoshiki0705/S3-Burst-on-ONTAP-Files/blob/8a360f2b0889cab0715619d2c57598f27a57920a/docs/ja/verification/flexcache-gcnv-data-path.md) にあります。
-> コマンドとアーキテクチャは公式ドキュメントおよび Guide 01/02（同一リージョン / クロスリージョン FSx for ONTAP）で検証済みのパターンに基づいています。
-> 完全な検証には外部環境が必要です — BACKLOG items 7–12 を参照。
 
 
 ## Step 4: Origin Volume + S3 AP + Lambda Writer（AWS 側）
@@ -245,10 +237,6 @@ gcloud netapp volumes create gcnv-cache-vol \
 
 ---
 
-> ⚠️ **検証ステータス**: 手順レベルのガイド。このガイドの手順そのものは、実環境では実行していません。
-> 2026-12-17 に、別リポジトリ（S3-Burst-on-ONTAP-Files）で、FSx for ONTAP を Origin、GCNV（ONTAP モード）を Cache とするピアリングと、FlexCache 経由の NFS / SMB / S3 Access Points の測定を実施しました。記録は [S3-Burst-on-ONTAP-Files の `docs/ja/verification/flexcache-gcnv-data-path.md`](https://github.com/Yoshiki0705/S3-Burst-on-ONTAP-Files/blob/8a360f2b0889cab0715619d2c57598f27a57920a/docs/ja/verification/flexcache-gcnv-data-path.md) にあります。
-> コマンドとアーキテクチャは公式ドキュメントおよび Guide 01/02（同一リージョン / クロスリージョン FSx for ONTAP）で検証済みのパターンに基づいています。
-> 完全な検証には外部環境が必要です — BACKLOG items 7–12 を参照。
 
 
 ## Step 5: NFSv3 検証（GCE インスタンス）
@@ -287,9 +275,9 @@ cat /mnt/gcnv_cache/demo-data/sensor-001.json | jq .
 }
 ```
 
-> **注意（訂正）**: GCNV FlexCache は read-only ではありません。既定の write-around で、Cache への書き込みは Origin に転送されて確定します。書き込みが `Permission denied` になる場合、原因は read-only ではなく **Origin（AWS 側）ボリュームの UNIX パーミッション**です。Origin 直下が `root:root` の `755` で、一般ユーザーから書くと拒否されます。書き込ませたいユーザーの UID/GID を Origin 側の所有者に合わせます（詳細は後述の「クロスクラウドの構築とピアリング」）。
+> **注意**: GCNV FlexCache は read-only ではありません。既定の write-around で、Cache への書き込みは Origin に転送されて確定します。書き込みが `Permission denied` になる場合、原因は read-only ではなく **Origin（AWS 側）ボリュームの UNIX パーミッション**です。Origin 直下が `root:root` の `755` で、一般ユーザーから書くと拒否されます。書き込ませたいユーザーの UID/GID に、Origin 側のボリュームの所有者を合わせます（詳細は後述の「クロスクラウドの構築とピアリング」）。
 
-> **注意（2026-12-17 の測定で分かったこと）**: GCNV の SVM の既定のエクスポートポリシーはルールが 0 件でした。NFS で読むには、クライアントの範囲を許可するルールを足します。NAS 用の LIF は名前が `ilbnas` のもので、名前が `san` の LIF に NFS でマウントすると、応答が返らずに止まりました。
+> **注意（ONTAP モードの SVM のエクスポートポリシーと LIF）**: 2026-12-17 の測定（1 回）では、GCNV の SVM の既定のエクスポートポリシーはルールが 0 件でした。NFS で読むには、クライアントのアドレス範囲を許可するルールを、エクスポートポリシーに足します。NAS 用の LIF は名前が `ilbnas` のもので、名前が `san` の LIF に NFS でマウントすると、応答が返らずに止まりました。
 
 ```bash
 # Write テスト（Origin 側のパーミッションが適合していれば成功する）
@@ -300,10 +288,6 @@ cat /mnt/gcnv_cache/demo-data/write-test.txt
 
 ---
 
-> ⚠️ **検証ステータス**: 手順レベルのガイド。このガイドの手順そのものは、実環境では実行していません。
-> 2026-12-17 に、別リポジトリ（S3-Burst-on-ONTAP-Files）で、FSx for ONTAP を Origin、GCNV（ONTAP モード）を Cache とするピアリングと、FlexCache 経由の NFS / SMB / S3 Access Points の測定を実施しました。記録は [S3-Burst-on-ONTAP-Files の `docs/ja/verification/flexcache-gcnv-data-path.md`](https://github.com/Yoshiki0705/S3-Burst-on-ONTAP-Files/blob/8a360f2b0889cab0715619d2c57598f27a57920a/docs/ja/verification/flexcache-gcnv-data-path.md) にあります。
-> コマンドとアーキテクチャは公式ドキュメントおよび Guide 01/02（同一リージョン / クロスリージョン FSx for ONTAP）で検証済みのパターンに基づいています。
-> 完全な検証には外部環境が必要です — BACKLOG items 7–12 を参照。
 
 
 ## Step 6: Origin 更新 → Cache 反映テスト
@@ -316,17 +300,13 @@ aws lambda invoke \
   --cli-binary-format raw-in-base64-out \
   /tmp/gcnv-test.json --region "$AWS_REGION"
 
-# GCE 側で反映確認（TTL 経過後）
+# GCE 側で反映確認（待ち時間の 60 秒は、このガイドで置いた値で、測定に基づく値ではありません）
 sleep 60
 ls /mnt/gcnv_cache/demo-data/gcnv-test/
 ```
 
 ---
 
-> ⚠️ **検証ステータス**: 手順レベルのガイド。このガイドの手順そのものは、実環境では実行していません。
-> 2026-12-17 に、別リポジトリ（S3-Burst-on-ONTAP-Files）で、FSx for ONTAP を Origin、GCNV（ONTAP モード）を Cache とするピアリングと、FlexCache 経由の NFS / SMB / S3 Access Points の測定を実施しました。記録は [S3-Burst-on-ONTAP-Files の `docs/ja/verification/flexcache-gcnv-data-path.md`](https://github.com/Yoshiki0705/S3-Burst-on-ONTAP-Files/blob/8a360f2b0889cab0715619d2c57598f27a57920a/docs/ja/verification/flexcache-gcnv-data-path.md) にあります。
-> コマンドとアーキテクチャは公式ドキュメントおよび Guide 01/02（同一リージョン / クロスリージョン FSx for ONTAP）で検証済みのパターンに基づいています。
-> 完全な検証には外部環境が必要です — BACKLOG items 7–12 を参照。
 
 
 ## クリーンアップ
@@ -350,10 +330,6 @@ gcloud netapp storage-pools delete gcnv-demo-pool \
 
 ---
 
-> ⚠️ **検証ステータス**: 手順レベルのガイド。このガイドの手順そのものは、実環境では実行していません。
-> 2026-12-17 に、別リポジトリ（S3-Burst-on-ONTAP-Files）で、FSx for ONTAP を Origin、GCNV（ONTAP モード）を Cache とするピアリングと、FlexCache 経由の NFS / SMB / S3 Access Points の測定を実施しました。記録は [S3-Burst-on-ONTAP-Files の `docs/ja/verification/flexcache-gcnv-data-path.md`](https://github.com/Yoshiki0705/S3-Burst-on-ONTAP-Files/blob/8a360f2b0889cab0715619d2c57598f27a57920a/docs/ja/verification/flexcache-gcnv-data-path.md) にあります。
-> コマンドとアーキテクチャは公式ドキュメントおよび Guide 01/02（同一リージョン / クロスリージョン FSx for ONTAP）で検証済みのパターンに基づいています。
-> 完全な検証には外部環境が必要です — BACKLOG items 7–12 を参照。
 
 
 ## トラブルシューティング
@@ -361,47 +337,43 @@ gcloud netapp storage-pools delete gcnv-demo-pool \
 | 症状 | 原因 | 対処 |
 |------|------|------|
 | GCNV Volume 作成失敗 | PSA 未設定 | `vpc-peerings connect` が完了しているか確認 |
-| NFSv4 マウント不可 | GCNV FlexCache は NFSv3 のみ | `-o vers=3` を指定 |
+| NFSv4.2 でマウントできない | Google のドキュメントは、Cache ボリュームが NFSv4.2 に対応しないと書いています | `-o vers=3` を指定（本ガイドの手順） |
 | "Permission denied"（書き込み時） | Origin（AWS 側）の UNIX パーミッション不適合。read-only ではない | Origin 直下の所有者・モードを書き込みユーザーに合わせる（「クロスクラウドの構築とピアリング」参照） |
 | Cache にデータが見えない | VPN 経由の接続問題 | VPN トンネル状態 + Intercluster ポートを確認 |
-| TTL 後もデータ反映されない | GCNV Cache 管理はGoogle側 | GCP Console で Volume 状態を確認 |
+| 60 秒待ってもデータが見えない | Cache ボリュームの状態が `PEERED` ではない可能性 | `gcloud netapp volumes describe` の `cacheState` と、GCP Console の Volume 状態を確認 |
 
 ---
 
-> ⚠️ **検証ステータス**: 手順レベルのガイド。このガイドの手順そのものは、実環境では実行していません。
-> 2026-12-17 に、別リポジトリ（S3-Burst-on-ONTAP-Files）で、FSx for ONTAP を Origin、GCNV（ONTAP モード）を Cache とするピアリングと、FlexCache 経由の NFS / SMB / S3 Access Points の測定を実施しました。記録は [S3-Burst-on-ONTAP-Files の `docs/ja/verification/flexcache-gcnv-data-path.md`](https://github.com/Yoshiki0705/S3-Burst-on-ONTAP-Files/blob/8a360f2b0889cab0715619d2c57598f27a57920a/docs/ja/verification/flexcache-gcnv-data-path.md) にあります。
-> コマンドとアーキテクチャは公式ドキュメントおよび Guide 01/02（同一リージョン / クロスリージョン FSx for ONTAP）で検証済みのパターンに基づいています。
-> 完全な検証には外部環境が必要です — BACKLOG items 7–12 を参照。
 
 
 ## クロスクラウドの構築とピアリング（補足）
 
-> **区分**: `documented`。経路と制約は GCP / NetApp / AWS の公開ドキュメントで確認（2026-11-04 全文確認）。実 ID・IP・SVM 名・UID/GID は含めず一般化しています。外部記事（第三者の実機記録、本節末に出典）をきっかけに一次資料で裏取りした内容で、本リポジトリでこの GCNV 構成を実機再現はしていません。
+> この節の根拠は、GCP、NetApp、AWS の公開ドキュメントです（2026-11-04 に全文を確認）。実 ID・IP・SVM 名・UID/GID は含めず一般化しています。このリポジトリでは、この GCNV 構成を実機で再現していません。
 
-AWS ↔ GCP を HA VPN で結んで FlexCache を張るとき、本デモの手順に加えて次の点が効きます。
+AWS ↔ GCP を HA VPN で結んで FlexCache を張るとき、本デモの手順に加えて、次の点を確認します。
 
 ### ネットワークと経路伝播
 
 - **Cloud Router は GLOBAL 動的ルーティングにする。** リージョン単位だと、別リージョンのサブネットから対向（AWS）への経路が学習されません。
 - **PSA ピアリングのカスタムルート交換を有効化する。** GCNV の実体は PSA 経由の Google/NetApp 管理基盤にあります。Cloud Router が AWS から受けた経路を GCNV 基盤へ伝えるため、ピアリングの `--export-custom-routes` / `--import-custom-routes` を有効にします。
-- **GCNV 側の intercluster 範囲を Cloud Router で広報する。** AWS 側の Origin から GCNV の intercluster IP へ戻れるようにします。
+- **GCNV 側の intercluster 範囲を Cloud Router で広報する。** AWS 側の Origin から GCNV の intercluster IP へ届くようにします。
 
 ### MTU とフラグメンテーション
 
-- **HA VPN（IPsec）はジャンボフレームを通せません。** intercluster ポートが MTU 9000/9001 の既定だと、IPsec のオーバーヘッドで IP フラグメンテーションが起き、スループット低下やセッション切断の原因になります。
+- **HA VPN（IPsec）はジャンボフレームを通せません。** Google のドキュメントは、Cloud VPN（HA VPN を含む）のゲートウェイ MTU を 1460 バイトとしています（[GCP: Cloud VPN MTU considerations](https://docs.cloud.google.com/network-connectivity/docs/vpn/concepts/mtu-considerations)、2026-12-18 に確認）。intercluster ポートが MTU 9000/9001 の既定だと、IPsec のオーバーヘッドで IP フラグメンテーションが起き、スループット低下やセッション切断の原因になります。
 - **両拠点のブロードキャストドメイン MTU を VPN に合う値（1350〜1400 程度）に下げる。** 疎通確認は、フラグメント禁止（DF ビット）の ping でパケット分割なしに通る最大サイズを探します。通常の ping は経路側が勝手に分割するため、問題に気づけません。
 
 ### ONTAP ピアリング（GCNV ONTAP モード側の制約）
 
-- **`cluster peer create` は CLI プロキシでは実行できません。** 対話コマンドのため、GCNV 側は ONTAP REST API で行います（[GCP: Manage ONTAP in ONTAP-mode](https://docs.cloud.google.com/netapp/volumes/docs/ontap/manage-ontap)）。外部記事は CLI プロキシ経由の例を示しますが、Google 公式は REST API を案内しています。採用前に現行ドキュメントで確認してください。
-- **本番は認証付きピアを推奨。** GCNV 側で `-generate-passphrase` によりパスフレーズを生成し、FSx for ONTAP 側で受け入れる順序なら、対話入力の制約を回避できます。
-- **無認証ピアには解除不能の制約があります。** 無認証ピア（`-no-authentication true`）を使うと、無認証の関係が 1 つでも残る間は、クラスタ全体のポリシーを認証必須（`-is-unauthenticated-access-permitted false`）に戻せません（ONTAP の仕様。[NetApp: cluster peer policy modify](https://docs.netapp.com/us-en/ontap-cli/cluster-peer-policy-modify.html)）。無認証で運用する場合は、HA VPN の暗号化とセキュリティグループでの接続元制限で担保し、撤去時に先にピアを削除してからポリシーを戻します。
+- **`cluster peer create` は CLI プロキシでは実行できません。** 対話コマンドのため、GCNV 側は ONTAP REST API で行います（[GCP: Manage ONTAP in ONTAP-mode](https://docs.cloud.google.com/netapp/volumes/docs/ontap/manage-ontap)）。第三者の Qiita の連載は CLI プロキシ経由の例を示しますが、Google のドキュメントは REST API を案内しています。採用前に現行ドキュメントで確認してください。
+- **本番では、認証付きのクラスタピアを推奨します。** 無認証のピアが 1 つでも残る間は、ピア認証の設定を認証必須に戻せないためです（次の項目）。パスフレーズの作り方は 2 通りあります。AWS の API を使う場合は、AWS 側でパスフレーズを決めて Secrets Manager のシークレットに入れ、同じ値を Google の Secret Manager にも置き、GCNV 側を REST API で作ります（別リポジトリの測定で 1 回確認）。GCNV 側で `-generate-passphrase` を使う方法は、パスフレーズが 1 時間で失効し、値が画面に出るため、この測定では使いませんでした。
+- **無認証ピアには解除不能の制約があります。** 無認証ピア（`-no-authentication true`）を使うと、無認証の関係が 1 つでも残る間は、クラスタ全体のポリシーを認証必須（`-is-unauthenticated-access-permitted false`）に戻せません（ONTAP の仕様。[NetApp: cluster peer policy modify](https://docs.netapp.com/us-en/ontap-cli/cluster-peer-policy-modify.html)）。無認証で運用する場合は、HA VPN の暗号化とセキュリティグループでの接続元制限で担保します。撤去するときは、先にピアを削除してからポリシーを戻す順序になると考えています（ONTAP の拒否の条件から導いた順序で、実行して確かめていません）。
 
 ### 書き込みと Origin のパーミッション
 
-- **書き込みは Origin（AWS）側の UNIX パーミッションに従います。** Origin ボリューム直下が `root:root` の `755` のままだと、GCP 側の一般ユーザーからの書き込みは `Permission denied` になります。書き込ませたいユーザーの UID/GID を Origin 側の所有者に合わせます。`777` は切り分け用の暫定で、恒久設定には所有者を絞って `755` に戻します。
+- **書き込みは Origin（AWS）側の UNIX パーミッションに従います。** Origin ボリューム直下が `root:root` の `755` のままだと、GCP 側の一般ユーザーからの書き込みは `Permission denied` になります。書き込ませたいユーザーの UID/GID に、Origin 側のボリュームの所有者を合わせます。`777` は切り分け用の暫定値です。恒久設定では、所有者を書き込みユーザーに合わせたうえで `755` に戻す方法が考えられますが、その状態での書き込みは確認していません。
 
-出典（第三者記事・きっかけ）: GCNV ONTAP モードでの HA VPN / ピアリング / FlexCache 構築に関する Qiita 連載（投稿者ハンドル: lewip、全 3 章ほか）。本節の主張は上記の一次資料で裏取りしています。
+出典（第三者の記事）: GCNV の ONTAP モードでの HA VPN、ピアリング、FlexCache の構築を書いた Qiita の連載（全 3 章）。本節の主張は、上記の公開ドキュメントで確認しています（2026-11-04）。
 
 ## 参考リンク
 
