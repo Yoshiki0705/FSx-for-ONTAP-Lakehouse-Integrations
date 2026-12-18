@@ -13,7 +13,7 @@
 
 手順レベルのガイドです。このガイドの手順そのものは、実環境では実行していません。
 
-- **別リポジトリの測定**: 2026-12-17 に、別リポジトリ（S3-Burst-on-ONTAP-Files）で、FSx for ONTAP を Origin、GCNV（ONTAP モード）を Cache とするピアリングと、FlexCache 経由の NFS / SMB / S3 Access Points の測定を、実機で 1 回実施しました。記録は [S3-Burst-on-ONTAP-Files の `docs/ja/verification/flexcache-gcnv-data-path.md`](https://github.com/Yoshiki0705/S3-Burst-on-ONTAP-Files/blob/8a360f2b0889cab0715619d2c57598f27a57920a/docs/ja/verification/flexcache-gcnv-data-path.md) にあります。この測定は、このガイドの手順を実行したものではありません。
+- **別リポジトリの測定**: 2026-12-17 に、別リポジトリ（S3-Burst-on-ONTAP-Files）で、FSx for ONTAP を Origin、GCNV（ONTAP モード）を Cache とするピアリングと、FlexCache 経由の NFS / SMB / S3 Access Points の測定を、実機で 1 回実施しました。記録は [S3-Burst-on-ONTAP-Files の `docs/ja/verification/flexcache-gcnv-data-path.md`](https://github.com/Yoshiki0705/S3-Burst-on-ONTAP-Files/blob/fcb52268a8da28bed411bbb90124d6e91455a0b9/docs/ja/verification/flexcache-gcnv-data-path.md) にあります。この測定は、このガイドの手順を実行したものではありません。
 - **手順の根拠**: コマンドとアーキテクチャは、公式ドキュメントと、Guide 01/02（同一リージョン / クロスリージョンの FSx for ONTAP）で検証済みのパターンに基づいています。
 - **手順と食い違う点**: 測定の環境は、Step 2 のサービスレベル、クラスタピアの作成方法などで、このガイドの手順と違います。違う点は Step 3 と Step 5 の「注意」に書きました。
 - **未実施の検証**: 完全な検証には、外部環境が必要です。必要な項目は [BACKLOG](../BACKLOG.md) の項目 7〜12 にあり、このガイドに当たるのは項目 9（GCNV の検証、Guide 06 と 11）です。項目 9 は、BACKLOG では未完了のままです。
@@ -225,7 +225,7 @@ gcloud netapp volumes describe gcnv-cache-vol \
 > - ONTAP モードのストレージ プールに `gcloud netapp storage-pools execute` を実行するときは、`--location` にゾーンを渡します。リージョンを渡すと、結果が 0 件になりました
 > - GCNV 側の Cache（FlexCache）の最小サイズは 100 GB です。20 GB ではジョブが失敗し、エラーに最小値が出ました。失敗したボリューム名は 180 秒間は再利用できませんでした
 > - クラスタピアは、CLI プロキシの `cluster peer create` が対話入力を要するため使えず、ONTAP REST（Google のプロキシ API）で作りました。パスフレーズは AWS が発行する値ではありません。AWS には Secrets Manager のシークレットの ARN を渡し、同じ値を Google の Secret Manager にも置きました。GCNV 側の `-generate-passphrase` は、パスフレーズが 1 時間で失効し、値が画面に出るため、使いませんでした。AWS 側のクラスタピアと SVM ピアは、AWS の API（`create-cluster-peer` と `create-storage-virtual-machine-peer`）で作れました
-> - 詳細は [S3-Burst-on-ONTAP-Files の `docs/ja/verification/flexcache-gcnv-data-path.md`](https://github.com/Yoshiki0705/S3-Burst-on-ONTAP-Files/blob/8a360f2b0889cab0715619d2c57598f27a57920a/docs/ja/verification/flexcache-gcnv-data-path.md) の「設計時の考慮事項」と「つまずきと回避」にあります
+> - 詳細は [S3-Burst-on-ONTAP-Files の `docs/ja/verification/flexcache-gcnv-data-path.md`](https://github.com/Yoshiki0705/S3-Burst-on-ONTAP-Files/blob/fcb52268a8da28bed411bbb90124d6e91455a0b9/docs/ja/verification/flexcache-gcnv-data-path.md) の「設計時の考慮事項」と「つまずきと回避」にあります
 
 ---
 

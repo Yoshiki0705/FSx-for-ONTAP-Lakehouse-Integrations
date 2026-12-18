@@ -13,7 +13,7 @@
 
 This is a procedure-level guide. The steps in this guide were not run in a live environment.
 
-- **Measurement in another repository**: On 2026-12-17, a separate repository (S3-Burst-on-ONTAP-Files) measured peering with FSx for ONTAP as the origin and GCNV (ONTAP mode) as the cache, and NFS / SMB / S3 Access Points through FlexCache, once on real systems. The record is [`docs/en/verification/flexcache-gcnv-data-path.md` in S3-Burst-on-ONTAP-Files](https://github.com/Yoshiki0705/S3-Burst-on-ONTAP-Files/blob/8a360f2b0889cab0715619d2c57598f27a57920a/docs/en/verification/flexcache-gcnv-data-path.md). That measurement did not run the steps of this guide.
+- **Measurement in another repository**: On 2026-12-17, a separate repository (S3-Burst-on-ONTAP-Files) measured peering with FSx for ONTAP as the origin and GCNV (ONTAP mode) as the cache, and NFS / SMB / S3 Access Points through FlexCache, once on real systems. The record is [`docs/en/verification/flexcache-gcnv-data-path.md` in S3-Burst-on-ONTAP-Files](https://github.com/Yoshiki0705/S3-Burst-on-ONTAP-Files/blob/fcb52268a8da28bed411bbb90124d6e91455a0b9/docs/en/verification/flexcache-gcnv-data-path.md). That measurement did not run the steps of this guide.
 - **Basis of the steps**: The commands and architecture are based on official documentation and on patterns validated in Guide 01/02 (same-region / cross-region FSx for ONTAP).
 - **Where the measurement differs from the steps**: The measured environment differs from the steps in this guide, for example in the Step 2 service level and in how the cluster peer is created. The differences are in the notes under Step 3 and Step 5.
 - **Validation not yet done**: Full validation needs an external environment. It is tracked as item 9 (GCNV validation, Guides 06 and 11) in the [BACKLOG](../BACKLOG.md), and that item is still open.
@@ -225,7 +225,7 @@ gcloud netapp volumes describe gcnv-cache-vol \
 > - `gcloud netapp storage-pools execute` against an ONTAP-mode pool takes a zone in `--location`. Passing a Region returned 0 items
 > - The minimum size of the cache (FlexCache) on the GCNV side is 100 GB. 20 GB made the job fail, and the error states the minimum. A failed volume name could not be reused for 180 seconds
 > - The cluster peer could not be made with the CLI proxy, because `cluster peer create` needs interactive input. It was made with ONTAP REST through Google's proxy API. The passphrase is not a value AWS issues. AWS was given the ARN of a Secrets Manager secret, and the same value was placed in Google Secret Manager. The `-generate-passphrase` option on the GCNV side was not used, because its passphrase expires after 1 hour and the value is shown on screen. The cluster peer and the SVM peer on the AWS side could be created with AWS APIs (`create-cluster-peer` and `create-storage-virtual-machine-peer`)
-> - Details are in the sections "Design considerations" and "Pitfalls and workarounds" of [`docs/en/verification/flexcache-gcnv-data-path.md` in S3-Burst-on-ONTAP-Files](https://github.com/Yoshiki0705/S3-Burst-on-ONTAP-Files/blob/8a360f2b0889cab0715619d2c57598f27a57920a/docs/en/verification/flexcache-gcnv-data-path.md)
+> - Details are in the sections "Design considerations" and "Pitfalls and workarounds" of [`docs/en/verification/flexcache-gcnv-data-path.md` in S3-Burst-on-ONTAP-Files](https://github.com/Yoshiki0705/S3-Burst-on-ONTAP-Files/blob/fcb52268a8da28bed411bbb90124d6e91455a0b9/docs/en/verification/flexcache-gcnv-data-path.md)
 
 ---
 
