@@ -25,10 +25,10 @@ Organizations operating multi-cloud architectures need to distribute data collec
 Without FSx for ONTAP → ANF SnapMirror:
 - Customers must deploy CVO on Azure as an intermediary (additional infrastructure cost and management overhead)
 - Alternatively, file-level sync tools (Azure DataSync, AzCopy, rsync) lose ONTAP-native efficiency (block-level incremental, crash-consistent snapshots)
-- The multi-cloud data distribution architecture has an asymmetry: GCP (via GCNV External Replication) and Azure (only via CVO intermediary)
+- The multi-cloud data distribution architecture has an asymmetry: GCP (via Google Cloud NetApp Volumes External Replication) and Azure (only via CVO intermediary)
 
-**Comparison with GCNV (Google Cloud):**
-- GCNV supports External Replication from FSx for ONTAP (SnapMirror relationship, Google-managed destination)
+**Comparison with Google Cloud NetApp Volumes (Google Cloud):**
+- Google Cloud NetApp Volumes supports External Replication from FSx for ONTAP (SnapMirror relationship, Google-managed destination)
 - This capability was introduced in 2024 and demonstrates that managed ONTAP services can expose Cluster Peering to external systems
 
 **Affected customers:**
@@ -68,13 +68,13 @@ Application writes to both FSx for ONTAP S3 AP and ANF simultaneously
 ANF should support external Cluster Peering, enabling SnapMirror relationships from external ONTAP systems (FSx for ONTAP, CVO, on-premises ONTAP) to ANF volumes.
 
 **Expected behavior after enhancement:**
-1. ANF exposes Intercluster LIF endpoints for Cluster Peering (similar to GCNV External Replication)
+1. ANF exposes Intercluster LIF endpoints for Cluster Peering (similar to Google Cloud NetApp Volumes External Replication)
 2. External ONTAP cluster creates Cluster Peer relationship with ANF
 3. SnapMirror Async relationship is established: `external-cluster://svm/vol → anf://svm/vol`
 4. Block-level incremental replication operates with ONTAP-native efficiency
 5. ANF volume provides NFS/SMB access to replicated data
 
-**Reference implementation:** GCNV External Replication demonstrates this capability in production (GA since 2024). The ANF implementation could follow a similar model.
+**Reference implementation:** Google Cloud NetApp Volumes External Replication demonstrates this capability in production (GA since 2024). The ANF implementation could follow a similar model.
 
 ---
 
@@ -105,7 +105,7 @@ ANF should support external Cluster Peering, enabling SnapMirror relationships f
 | Source: ONTAP Version | 9.17.1P7D1 (FSx for ONTAP) |
 | Target: ANF | Azure NetApp Files (Standard/Premium/Ultra tiers) |
 | ANF Replication | Cross-Volume Replication (CVR) — ANF-to-ANF only |
-| Comparable feature | GCNV External Replication (GA, supports external ONTAP → GCNV) |
+| Comparable feature | Google Cloud NetApp Volumes External Replication (GA, supports external ONTAP → Google Cloud NetApp Volumes) |
 | Workaround tested | CVO on Azure as SnapMirror destination (functional) |
 
 ---
@@ -116,19 +116,19 @@ ANF should support external Cluster Peering, enabling SnapMirror relationships f
 |--------|--------------|
 | [Microsoft Docs: Understand ANF Replication](https://learn.microsoft.com/en-us/azure/azure-netapp-files/replication) | Cross-region/cross-zone replication between ANF volumes only. No mention of external ONTAP sources. |
 | [Microsoft Docs: ANF Replication Requirements](https://learn.microsoft.com/en-us/azure/azure-netapp-files/cross-region-replication-requirements-considerations) | Requirements reference ANF source and ANF destination only. |
-| [Google Cloud Docs: GCNV External Replication](https://cloud.google.com/netapp/volumes/docs/protect-data/about-replication) | GCNV supports replication from external ONTAP systems (demonstrates feasibility). |
+| [Google Cloud Docs: Google Cloud NetApp Volumes External Replication](https://cloud.google.com/netapp/volumes/docs/protect-data/about-replication) | Google Cloud NetApp Volumes supports replication from external ONTAP systems (demonstrates feasibility). |
 | [NetApp Docs: SnapMirror intercluster requirements](https://docs.netapp.com/us-en/ontap/peering/prerequisites-cluster-peering-reference.html) | Standard Cluster Peering prerequisites — ANF does not implement these endpoints. |
 
 ---
 
 ## Additional Context
 
-This request complements the existing GCNV External Replication capability. If ANF added external Cluster Peering, ONTAP customers would have consistent multi-cloud data distribution options across all three major clouds:
+This request complements the existing Google Cloud NetApp Volumes External Replication capability. If ANF added external Cluster Peering, ONTAP customers would have consistent multi-cloud data distribution options across all three major clouds:
 
 | Cloud | Managed ONTAP Service | External SnapMirror From FSx for ONTAP |
 |-------|----------------------|:--------------------------------------:|
 | AWS | FSx for ONTAP | Yes (native) |
-| GCP | GCNV | Yes (External Replication) |
+| GCP | Google Cloud NetApp Volumes | Yes (External Replication) |
 | Azure | ANF | Not currently supported (this request) |
 | Azure | CVO on Azure | Yes (standard SnapMirror) |
 

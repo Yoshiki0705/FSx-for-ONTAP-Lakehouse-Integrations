@@ -1,11 +1,11 @@
 > 🌐 Language: **日本語** | [English](../en/demo-guide-11-snapmirror-gcnv.md)
 
-# Demo Guide 11: SnapMirror GCNV（FSx for ONTAP → Google Cloud NetApp Volumes）
+# Demo Guide 11: SnapMirror（FSx for ONTAP → Google Cloud NetApp Volumes）
 
 > **所要時間**: 約90分（VPN 構成済みの場合）
 > **コスト**: ~$15–25（AWS + GCP 合算、検証後に削除する場合）
 > **対象読者**: AWS → GCP データレプリケーションを検討するエンジニア
-> **ONTAP バージョン**: FSx 9.17.1+ / GCNV（Google 管理、External Replication 対応）
+> **ONTAP バージョン**: FSx 9.17.1+ / Google Cloud NetApp Volumes（Google 管理、External Replication 対応）
 
 ---
 
@@ -21,7 +21,7 @@ AWS Cloud (ap-northeast-1)                  Google Cloud (us-central1)
 ┌────────────────────────────┐              ┌────────────────────────────┐
 │  Lambda ──S3 API──▶ S3 AP  │              │                            │
 │        │                   │              │  Google Cloud NetApp       │
-│        ▼                   │  HA VPN      │  Volumes (GCNV)            │
+│        ▼                   │  HA VPN      │  Volumes                   │
 │   Source Volume            │═════════════▶│    External Replication    │
 │   (FSx for ONTAP)         │  SnapMirror  │    Destination Volume      │
 │                            │  (External   │          │                 │
@@ -29,10 +29,10 @@ AWS Cloud (ap-northeast-1)                  Google Cloud (us-central1)
 │                            │              │   (GCE instance)           │
 └────────────────────────────┘              └────────────────────────────┘
 
-GCNV の External Replication:
+Google Cloud NetApp Volumes の External Replication:
   - Google が管理する SnapMirror 互換レプリケーション
-  - GCNV が Destination Volume を管理
-  - Break 後は GCNV Volume として独立運用
+  - Google Cloud NetApp Volumes が Destination Volume を管理
+  - Break 後は Google Cloud NetApp Volumes のボリュームとして独立運用
 ```
 
 ```mermaid
@@ -43,7 +43,7 @@ flowchart LR
         Source["Source Volume\n(FSx for ONTAP)"]
     end
     subgraph GCP["Google Cloud"]
-        GCNV["GCNV Volume\n(External Replication)"]
+        GCNV["Google Cloud NetApp Volumes のボリューム\n(External Replication)"]
         GCE["GCE Instance\n(NFSv3)"]
     end
 
@@ -58,7 +58,7 @@ flowchart LR
 | # | 検証項目 | 操作 |
 |:-:|---------|------|
 | 1 | AWS で S3 AP 経由のデータ書き込み | Lambda → S3 AP |
-| 2 | GCNV External Replication の確認 | gcloud / GCP Console |
+| 2 | Google Cloud NetApp Volumes External Replication の確認 | gcloud / GCP Console |
 | 3 | Replication break 後の NFS アクセス | NFSv3 |
 
 ---
@@ -75,18 +75,18 @@ flowchart LR
 | リソース | クラウド | 説明 |
 |----------|---------|------|
 | FSx for ONTAP | AWS | Source Volume + S3 AP |
-| GCNV Storage Pool | GCP | Destination Volume |
+| Google Cloud NetApp Volumes Storage Pool | GCP | Destination Volume |
 | HA VPN | AWS ↔ GCP | Intercluster 通信 |
-| GCP VPC (PSA 有効) | GCP | GCNV 接続用 |
+| GCP VPC (PSA 有効) | GCP | Google Cloud NetApp Volumes 接続用 |
 
-### GCNV External Replication の特徴
+### Google Cloud NetApp Volumes External Replication の特徴
 
 | 項目 | 詳細 |
 |------|------|
-| 管理者 | Google（GCNV が Destination を管理） |
-| Source 要件 | FSx for ONTAP の Intercluster LIF が GCNV から到達可能 |
-| プロトコル | SnapMirror 互換（GCNV 内部実装） |
-| Break 後 | GCNV Volume として独立運用（NFS アクセス） |
+| 管理者 | Google（Google Cloud NetApp Volumes が Destination を管理） |
+| Source 要件 | FSx for ONTAP の Intercluster LIF が Google Cloud NetApp Volumes から到達可能 |
+| プロトコル | SnapMirror 互換（Google Cloud NetApp Volumes 内部実装） |
+| Break 後 | Google Cloud NetApp Volumes のボリュームとして独立運用（NFS アクセス） |
 | 制約 | NFSv3 のみ対応 |
 
 ---
@@ -147,7 +147,7 @@ export S3AP_NAME="fsxn-sm-gcnv"
 
 ## Step 3: FSx for ONTAP Intercluster LIF 情報の取得
 
-GCNV External Replication を設定するために、FSx for ONTAP の Intercluster LIF 情報が必要です。
+Google Cloud NetApp Volumes External Replication を設定するために、FSx for ONTAP の Intercluster LIF 情報が必要です。
 
 ```bash
 MGMT_IP=$(aws fsx describe-file-systems --file-system-ids "$FS_ID" \
@@ -183,12 +183,12 @@ echo "SVM UUID: $SVM_UUID"
 > 完全な検証には外部環境が必要です — BACKLOG items 7–12 を参照。
 
 
-## Step 4: GCNV External Replication Volume の作成
+## Step 4: Google Cloud NetApp Volumes External Replication Volume の作成
 
-GCNV の External Replication は GCP Console または `gcloud` CLI から設定します。
+Google Cloud NetApp Volumes の External Replication は GCP Console または `gcloud` CLI から設定します。
 
 ```bash
-# GCNV Storage Pool 作成（まだない場合）
+# Google Cloud NetApp Volumes Storage Pool 作成（まだない場合）
 gcloud netapp storage-pools create gcnv-repl-pool \
   --location "$GCP_REGION" \
   --capacity 2048 \
@@ -198,7 +198,7 @@ gcloud netapp storage-pools create gcnv-repl-pool \
 
 # External Replication Volume の作成
 # ※ gcloud netapp volumes create with replication source 設定
-# 具体的なパラメータは GCNV External Replication の GA 状態により異なります
+# 具体的なパラメータは Google Cloud NetApp Volumes External Replication の GA 状態により異なります
 
 gcloud netapp volumes create gcnv-repl-dest \
   --location "$GCP_REGION" \
@@ -214,7 +214,7 @@ gcloud netapp volumes create gcnv-repl-dest \
 # Replication Schedule: hourly / daily / custom
 ```
 
-> **注意**: GCNV External Replication の具体的な CLI パラメータは Google Cloud のリリース状況により変動します。最新の手順は GCP Console の NetApp Volumes > Volumes > Create Volume > External Replication セクションを参照してください。
+> **注意**: Google Cloud NetApp Volumes External Replication の具体的な CLI パラメータは Google Cloud のリリース状況により変動します。最新の手順は GCP Console の NetApp Volumes > Volumes > Create Volume > External Replication セクションを参照してください。
 
 ---
 
@@ -226,7 +226,7 @@ gcloud netapp volumes create gcnv-repl-dest \
 ## Step 5: Replication 状態の確認
 
 ```bash
-# GCNV Volume のレプリケーション状態を確認
+# Google Cloud NetApp Volumes のボリュームのレプリケーション状態を確認
 gcloud netapp volumes describe gcnv-repl-dest \
   --location "$GCP_REGION" \
   --project "$GCP_PROJECT" \
@@ -271,7 +271,7 @@ gcloud netapp volumes describe gcnv-repl-dest \
 # GCE インスタンスから NFS マウント
 gcloud compute ssh gcnv-test-vm --zone "$GCP_ZONE" --project "$GCP_PROJECT"
 
-# GCNV Mount Target の取得
+# Google Cloud NetApp Volumes Mount Target の取得
 GCNV_MOUNT=$(gcloud netapp volumes describe gcnv-repl-dest \
   --location "$GCP_REGION" --project "$GCP_PROJECT" \
   --format='value(mountOptions.export)')
@@ -307,11 +307,11 @@ cat /mnt/gcnv_repl/demo-data/sensor-001.json | jq .
 # 1. GCE: NFS アンマウント
 sudo umount /mnt/gcnv_repl
 
-# 2. GCNV Replication 削除 + Volume 削除
+# 2. Google Cloud NetApp Volumes Replication 削除 + Volume 削除
 gcloud netapp volumes delete gcnv-repl-dest \
   --location "$GCP_REGION" --project "$GCP_PROJECT" --quiet
 
-# 3. GCNV Storage Pool 削除
+# 3. Google Cloud NetApp Volumes Storage Pool 削除
 gcloud netapp storage-pools delete gcnv-repl-pool \
   --location "$GCP_REGION" --project "$GCP_PROJECT" --quiet
 
@@ -330,11 +330,11 @@ gcloud netapp storage-pools delete gcnv-repl-pool \
 
 | 症状 | 原因 | 対処 |
 |------|------|------|
-| External Replication 作成失敗 | IC LIF が GCNV から到達不可 | VPN + Firewall + ルーティング確認 |
+| External Replication 作成失敗 | IC LIF が Google Cloud NetApp Volumes から到達不可 | VPN + Firewall + ルーティング確認 |
 | Replication が "INITIALIZING" のまま | 初期転送中（データ量依存） | 10GB なら数分。大量データなら時間がかかる |
-| NFS mount: "access denied" | GCNV Volume の export policy | GCP Console で allowed-clients を確認 |
-| NFSv4 指定でエラー | GCNV は NFSv3 のみ対応 | `-o vers=3` を指定 |
-| Break 後に書き込めない | GCNV の Volume 設定 | Break 後は RW Volume。export policy を確認 |
+| NFS mount: "access denied" | Google Cloud NetApp Volumes のボリュームの export policy | GCP Console で allowed-clients を確認 |
+| NFSv4 指定でエラー | Google Cloud NetApp Volumes は NFSv3 のみ対応 | `-o vers=3` を指定 |
+| Break 後に書き込めない | Google Cloud NetApp Volumes の Volume 設定 | Break 後は RW Volume。export policy を確認 |
 
 ---
 
@@ -343,19 +343,19 @@ gcloud netapp storage-pools delete gcnv-repl-pool \
 > 完全な検証には外部環境が必要です — BACKLOG items 7–12 を参照。
 
 
-## GCNV External Replication vs CVO SnapMirror の選び方
+## Google Cloud NetApp Volumes External Replication vs CVO SnapMirror の選び方
 
-| 観点 | GCNV External Replication | CVO on GCP SnapMirror |
+| 観点 | Google Cloud NetApp Volumes External Replication | CVO on GCP SnapMirror |
 |------|:---:|:---:|
 | 管理の手軽さ | ✅ Google 管理 | △ 自己管理 |
-| コスト | ✅ GCNV 料金のみ | △ CVO ライセンス + VM 費用 |
+| コスト | ✅ Google Cloud NetApp Volumes 料金のみ | △ CVO ライセンス + VM 費用 |
 | Write-back 対応 | ❌ 不可 | ✅ FlexCache 経由で可能 |
 | SMB 対応 | ❌ NFSv3 のみ | ✅ NFS + SMB |
 | ONTAP CLI/API アクセス | ❌ 不可 | ✅ フルアクセス |
 | FlexCache 併用 | ❌ 不可 | ✅ 可能 |
 
 **選択ガイド:**
-- **Read-only で十分 + 管理コスト最小化** → GCNV External Replication
+- **Read-only で十分 + 管理コスト最小化** → Google Cloud NetApp Volumes External Replication
 - **Write-back / SMB / ONTAP フル機能が必要** → CVO on GCP
 
 ---
@@ -369,6 +369,6 @@ gcloud netapp storage-pools delete gcnv-repl-pool \
 
 - [GCP Docs: NetApp Volumes](https://cloud.google.com/netapp/volumes/docs)
 - [GCP Docs: NetApp Volumes Replication](https://cloud.google.com/netapp/volumes/docs/configure-and-use/data-replication)
-- [Demo Guide 06: FlexCache GCNV](./demo-guide-06-flexcache-gcnv.md)
+- [Demo Guide 06: FlexCache（Google Cloud NetApp Volumes）](./demo-guide-06-flexcache-gcnv.md)
 - [Demo Guide 04: FlexCache CVO on GCP](./demo-guide-04-flexcache-cvo-gcp.md)（VPN 手順）
 - [Demo Guide 01: FlexCache 同一リージョン](./demo-guide-01-flexcache-same-region.md)（Lambda Writer 手順）

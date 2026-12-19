@@ -65,19 +65,19 @@ S3 PutObject → Origin WAFL commit → XLD revoke to Cache → Cache dirty flus
 ### Context
 
 Multi-cloud ONTAP data distribution currently has an asymmetry:
-- **GCP**: GCNV External Replication supports FSx for ONTAP → GCNV SnapMirror (GA 2024)
+- **GCP**: Google Cloud NetApp Volumes External Replication supports FSx for ONTAP → Google Cloud NetApp Volumes SnapMirror (GA 2024)
 - **Azure**: ANF supports CVR (ANF-to-ANF) only; no external Cluster Peering exposed
 
 ### Request
 
-Enable ANF to accept SnapMirror relationships from external ONTAP systems (FSx for ONTAP, CVO, on-premises), similar to how GCNV External Replication works.
+Enable ANF to accept SnapMirror relationships from external ONTAP systems (FSx for ONTAP, CVO, on-premises), similar to how Google Cloud NetApp Volumes External Replication works.
 
 ### Technical Rationale
 
-ANF runs ONTAP internally. The Cluster Peering control plane (TLS PSK authentication, Intercluster LIF communication) is a standard ONTAP capability. Exposing a managed peering endpoint (as GCNV does) would enable:
+ANF runs ONTAP internally. The Cluster Peering control plane (TLS PSK authentication, Intercluster LIF communication) is a standard ONTAP capability. Exposing a managed peering endpoint (as Google Cloud NetApp Volumes does) would enable:
 - FSx for ONTAP → ANF SnapMirror (block-level incremental, crash-consistent)
 - Elimination of CVO-on-Azure intermediary for AWS → Azure data distribution
-- Consistent tri-cloud architecture (AWS → GCP via GCNV, AWS → Azure via ANF)
+- Consistent tri-cloud architecture (AWS → GCP via Google Cloud NetApp Volumes, AWS → Azure via ANF)
 
 ### Detailed Request
 
@@ -104,7 +104,7 @@ See `feature-requests/netapp-bu/XC-007-anf-external-cluster-peering.md`
 | FlexCache Origin with S3 NAS bucket | 9.12.1 | Origin version requirement |
 | FlexCache write-back | 9.15.1 (both Origin + Cache) | 9.17.1P1+ recommended |
 | Cluster Peering Encryption | 9.6 | Default enabled on new peers |
-| GCNV External Replication | Source: 9.11.1+ (estimated) | GCNV manages destination |
+| Google Cloud NetApp Volumes External Replication | Source: 9.11.1+ (estimated) | Google Cloud NetApp Volumes manages destination |
 
 ---
 

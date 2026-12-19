@@ -11,7 +11,7 @@ This project investigates and validates the use of Amazon FSx for NetApp ONTAP S
 - FSx for ONTAP (same/cross-region)
 - On-premises ONTAP
 - Cloud Volumes ONTAP on GCP / Azure
-- Google Cloud NetApp Volumes (GCNV)
+- Google Cloud NetApp Volumes
 
 Destinations provide secure file-level authenticated access via NFS/SMB protocols.
 
@@ -82,7 +82,7 @@ cp scripts/validation/cross-region-params.env.example scripts/validation/cross-r
 | 03 | [FlexCache On-Premises](demo-guide-03-flexcache-on-premises.md) | FSx → On-prem ONTAP | DX / VPN | ~90min |
 | 04 | [FlexCache CVO on GCP](demo-guide-04-flexcache-cvo-gcp.md) | FSx → CVO on GCP | HA VPN | ~120min |
 | 05 | [FlexCache CVO on Azure](demo-guide-05-flexcache-cvo-azure.md) | FSx → CVO on Azure | Azure VPN GW | ~120min |
-| 06 | [FlexCache GCNV](demo-guide-06-flexcache-gcnv.md) | FSx for ONTAP → GCNV (Cache only; pairing not confirmed, FCXC-005) | HA VPN | ~90min |
+| 06 | [FlexCache (Google Cloud NetApp Volumes)](demo-guide-06-flexcache-gcnv.md) | FSx for ONTAP → Google Cloud NetApp Volumes (Cache only; pairing not confirmed, FCXC-005) | HA VPN | ~90min |
 
 ### SnapMirror Patterns
 
@@ -92,7 +92,7 @@ cp scripts/validation/cross-region-params.env.example scripts/validation/cross-r
 | 08 | [SnapMirror On-Premises](demo-guide-08-snapmirror-on-premises.md) | FSx → On-prem ONTAP | DX / VPN | ~60min |
 | 09 | [SnapMirror CVO on GCP](demo-guide-09-snapmirror-cvo-gcp.md) | FSx → CVO on GCP | HA VPN | ~120min |
 | 10 | [SnapMirror CVO on Azure](demo-guide-10-snapmirror-cvo-azure.md) | FSx → CVO on Azure | Azure VPN GW | ~120min |
-| 11 | [SnapMirror GCNV](demo-guide-11-snapmirror-gcnv.md) | FSx for ONTAP → GCNV (External Replication) | HA VPN | ~90min |
+| 11 | [SnapMirror (Google Cloud NetApp Volumes)](demo-guide-11-snapmirror-gcnv.md) | FSx for ONTAP → Google Cloud NetApp Volumes (External Replication) | HA VPN | ~90min |
 
 ### Path Selection Guide
 
@@ -109,8 +109,8 @@ Which pattern should you use?
 │
 ├─ Destination is GCP
 │   ├─ Full ONTAP features needed → Guide 04 (FlexCache CVO) or Guide 09 (SnapMirror CVO)
-│   ├─ Managed, simple setup → Guide 06 (FlexCache GCNV, read-only)
-│   └─ Managed DR → Guide 11 (SnapMirror GCNV External Replication)
+│   ├─ Managed, simple setup → Guide 06 (FlexCache to Google Cloud NetApp Volumes, read-only)
+│   └─ Managed DR → Guide 11 (SnapMirror to Google Cloud NetApp Volumes External Replication)
 │
 └─ Destination is Azure
     ├─ CVO available → Guide 05 (FlexCache CVO) or Guide 10 (SnapMirror CVO)
