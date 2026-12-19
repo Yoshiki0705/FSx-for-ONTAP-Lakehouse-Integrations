@@ -54,7 +54,7 @@ All 41 findings are reclassified into 4 action-oriented categories:
 | XC-003 | FSx for ONTAP → On-premises ONTAP | works_as_expected | AWS Community | Yes |
 | XC-004 | FSx for ONTAP → CVO on GCP | works_as_expected | AWS Community | Yes |
 | XC-005 | FSx for ONTAP → CVO on Azure | works_as_expected | AWS Community | Yes |
-| XC-006 | FSx for ONTAP → GCNV (External Replication) | works_as_expected | AWS Community | Yes |
+| XC-006 | FSx for ONTAP → Google Cloud NetApp Volumes (External Replication) | works_as_expected | AWS Community | Yes |
 | XC-007 | FSx for ONTAP → ANF | does_not_work_feature_request | NetApp BU | Yes |
 | XC-008 | Encryption & Snapshot consistency | works_as_expected | AWS Community | Yes |
 
@@ -80,7 +80,7 @@ Covered by SM-003/SM-004 above. No additional standalone SVM findings require se
 | FCXC-002 | FSx for ONTAP → On-premises (DX/VPN) | works_as_expected | AWS Community | Yes |
 | FCXC-003 | FSx for ONTAP → CVO (GCP/Azure) | works_as_expected | AWS Community | Yes |
 | FCXC-004 | Intercluster LIF requirements (per-path) | works_as_expected | AWS Community | Yes |
-| FCXC-005 | GCNV/ANF FlexCache support | works_with_caveats | AWS Community + Field | Yes |
+| FCXC-005 | Google Cloud NetApp Volumes/ANF FlexCache support | works_with_caveats | AWS Community + Field | Yes |
 | FCXC-006 | Network latency impact on FlexCache | works_as_expected | AWS Community | Yes |
 | FCXC-007 | FlexCache disconnect mode | works_as_expected | AWS Community | Yes |
 

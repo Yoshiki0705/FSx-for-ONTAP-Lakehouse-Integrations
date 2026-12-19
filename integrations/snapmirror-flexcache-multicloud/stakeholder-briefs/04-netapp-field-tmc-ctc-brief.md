@@ -28,7 +28,7 @@ FSx for ONTAP S3 AP-attached volumes support SnapMirror Async and FlexCache (val
 | "Can I FlexCache an S3 AP volume?" | Yes — Origin 9.12.1+, Cache any compatible | FC-001 |
 | "Does write-back work with S3 AP?" | Yes, with caveat: avoid same-file S3+Cache writes | FC-004 |
 | "Can I replicate to ANF?" | No — use CVO on Azure as intermediary | XC-007 |
-| "Can I replicate to GCNV?" | Yes — External Replication (SnapMirror) or FlexCache Cache | XC-006 |
+| "Can I replicate to Google Cloud NetApp Volumes?" | Yes — External Replication (SnapMirror) or FlexCache Cache | XC-006 |
 | "Is SnapMirror Sync supported?" | No — Async only for S3 NAS bucket volumes | SM-001 |
 | "What about failover to the destination?" | Break → wait 60s (FSx API) → create new S3 AP | SM-005 |
 | "Can analytics read the replica without failing over?" | Yes, reads only. Mount the DP destination through ONTAP, then attach an S3 AP. No break, relationship keeps running. Allow tens of minutes for the junction path to reach the FSx API | SM-VAL-013 |
@@ -112,7 +112,7 @@ FSx for ONTAP S3 AP-attached volumes support SnapMirror Async and FlexCache (val
 | "SnapMirror will copy the S3 AP configuration" | No. S3 AP is AWS-layer. Data replicates; S3 AP must be recreated at destination. |
 | "We'll use SVM-DR for everything" | Not possible with S3 NAS bucket. Use volume-level + manual SVM config. |
 | "FlexCache write-back handles everything" | Write-back is powerful but needs file-set separation when combined with S3 AP Origin writes. |
-| "ANF is a valid SnapMirror destination" | Not currently. Route to CVO on Azure. GCNV works via External Replication. |
+| "ANF is a valid SnapMirror destination" | Not currently. Route to CVO on Azure. Google Cloud NetApp Volumes works via External Replication. |
 | "SnapMirror Sync for zero RPO" | Not supported for S3 NAS bucket volumes. Minimum RPO = SnapMirror schedule interval. |
 
 ---

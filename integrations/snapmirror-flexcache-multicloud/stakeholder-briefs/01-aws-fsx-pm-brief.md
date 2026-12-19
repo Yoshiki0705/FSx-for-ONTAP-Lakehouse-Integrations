@@ -37,7 +37,7 @@ These findings validate current product positioning:
 
 1. **S3 AP volume as SnapMirror source** — "S3 ingestion + SnapMirror DR" is a clean story
 2. **S3 AP re-attach after failover** — ~60s FSx API lag is manageable with polling
-3. **Cross-region and cross-cloud SnapMirror** — All 6 tested paths work (FSx-to-FSx, on-prem, CVO GCP/Azure, GCNV)
+3. **Cross-region and cross-cloud SnapMirror** — All 6 tested paths work (FSx-to-FSx, on-prem, CVO GCP/Azure, Google Cloud NetApp Volumes)
 4. **FlexCache with S3 AP origin** — Read acceleration at remote sites validated
 5. **IAM policy independence** — S3 AP IAM is AWS-layer only; ONTAP replication is orthogonal
 6. **Encryption defaults** — Cluster Peering Encryption (TLS 1.2) is enabled by default
@@ -81,7 +81,7 @@ During validation, we observed that `describe-volumes` returns `VolumeType: DP` 
 | S3 AP ingestion + cross-region DR | SnapMirror Async + S3 AP re-attach | Validated |
 | S3 AP ingestion + FlexCache read acceleration | FlexCache read-only Cache | Validated |
 | S3 AP + hybrid cloud (on-premises NFS access) | SnapMirror + DX/VPN | Validated (doc-based) |
-| S3 AP + GCP distribution | GCNV External Replication | Validated (doc-based) |
+| S3 AP + GCP distribution | Google Cloud NetApp Volumes External Replication | Validated (doc-based) |
 
 ---
 

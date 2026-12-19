@@ -48,8 +48,8 @@ FlexCache についても、ONTAP 9.12.1 以降で S3 NAS bucket が Origin Volu
 | SVM-DR は S3 NAS bucket 搭載 SVM で非サポート | SM-004 | Volume-level SnapMirror のみ。SVM 構成の自動複製不可 |
 | ANF への SnapMirror 非サポート | XC-007 | Azure 配信は CVO on Azure 経由が必須 |
 | SnapMirror Synchronous は S3 NAS bucket で非サポート | SM-001 | RPO=0 は達成不可。Async（最短5分間隔）のみ |
-| GCNV が FlexCache Origin になれるのは ONTAP モードのボリュームだけ（Google のドキュメント）。それ以外の GCNV ボリュームは Cache のみ | FCXC-005 | ONTAP モード以外の GCNV ボリュームからの読み取り配信には SnapMirror が必要。FSx for ONTAP と GCNV の組み合わせは未確認 |
-| GCNV FlexCache は NFSv4 非サポート | FCXC-005 | GCNV Cache Volume へは NFSv3 アクセスのみ |
+| Google Cloud NetApp Volumes が FlexCache Origin になれるのは ONTAP モードのボリュームだけ（Google のドキュメント）。それ以外の Google Cloud NetApp Volumes ボリュームは Cache のみ | FCXC-005 | ONTAP モード以外の Google Cloud NetApp Volumes ボリュームからの読み取り配信には SnapMirror が必要。FSx for ONTAP と Google Cloud NetApp Volumes の組み合わせは未確認 |
+| Google Cloud NetApp Volumes FlexCache は NFSv4 非サポート | FCXC-005 | Google Cloud NetApp Volumes Cache Volume へは NFSv3 アクセスのみ |
 | FlexCache write-back は RTT > 200ms で非推奨 | FCXC-006 | クロスクラウド構成では write-around mode を推奨 |
 
 ### 主要な前提条件（What you need）
@@ -58,7 +58,7 @@ FlexCache についても、ONTAP 9.12.1 以降で S3 NAS bucket が Origin Volu
 |---------|---------|------|
 | Intercluster LIF | SnapMirror / FlexCache 全パス | FSx for ONTAP 側は自動構成。On-premises / CVO は手動構成 |
 | Cluster Peering（TLS 1.2 暗号化） | 全クロスクラスター構成 | ONTAP 9.6+ でデフォルト有効 |
-| VPN / Direct Connect / Interconnect | On-premises / CVO / GCNV 宛て | TCP 11104, 11105 + ICMP の到達性必須 |
+| VPN / Direct Connect / Interconnect | On-premises / CVO / Google Cloud NetApp Volumes 宛て | TCP 11104, 11105 + ICMP の到達性必須 |
 | Active Directory（SMB アクセス時） | デスティネーション SVM | SMB/CIFS アクセスには AD 参加必須。同一ドメインまたは Trust 関係 |
 | ONTAP 9.15.1+（Origin/Cache 双方） | FlexCache write-back mode | 9.17.1P1 以降を推奨 |
 | ONTAP 9.12.1+（Origin） | S3 NAS bucket + FlexCache | S3 NAS bucket を Origin にする最低要件 |
@@ -73,7 +73,7 @@ FlexCache についても、ONTAP 9.12.1 以降で S3 NAS bucket が Origin Volu
 | FSx for ONTAP | On-premises ONTAP | ✅ | ✅ | Direct Connect / VPN 必要 |
 | FSx for ONTAP | CVO on GCP | ✅ | 未確認 | Cross-cloud VPN 必要。FlexCache は FCXC-003 |
 | FSx for ONTAP | CVO on Azure | ✅ | 未確認 | Cross-cloud VPN 必要。FlexCache は FCXC-003 |
-| FSx for ONTAP | GCNV | ✅ | 未確認 | External Replication。FlexCache は FCXC-005 |
+| FSx for ONTAP | Google Cloud NetApp Volumes | ✅ | 未確認 | External Replication。FlexCache は FCXC-005 |
 | FSx for ONTAP | ANF | ❌ | 未確認 | SnapMirror は非サポート（XC-007）。CVO on Azure 経由で代替。FlexCache は FCXC-005 |
 
 ### S3 NAS Bucket と FlexCache / SnapMirror の互換性
@@ -458,7 +458,7 @@ FlexCache Cache Volume の export policy は **Origin Volume とは独立**し�
 #### 重要な考慮事項
 
 - FlexCache write-back mode（ONTAP 9.15.1+）でも同じクライアントプロトコル（NFSv3, NFSv4.0, NFSv4.1, SMB2.x, SMB3.x）がサポートされる
-- Google Cloud NetApp Volumes (GCNV) の FlexCache は **NFSv4 非サポート**（NFSv3 のみ） — プラットフォーム固有の制限に注意
+- Google Cloud NetApp Volumes の FlexCache は **NFSv4 非サポート**（NFSv3 のみ） — プラットフォーム固有の制限に注意
 - Cache Volume での NFS v4 delegation は global file locking（ONTAP 9.10.1+）と連動する
 
 #### エビデンス
@@ -468,7 +468,7 @@ FlexCache Cache Volume の export policy は **Origin Volume とは独立**し�
 | NetApp Docs: Supported and unsupported features for FlexCache volumes | https://docs.netapp.com/us-en/ontap/flexcache/supported-unsupported-features-concept.html |
 | NetApp EMS: nblade.flexcachevolumeaccess events（サポートプロトコル一覧） | https://docs.netapp.com/us-en/ontap-ems/nblade-flexcachevolumeaccess-events.html |
 | NetApp Docs: FlexCache write-back interoperability | https://docs.netapp.com/us-en/ontap/flexcache-writeback/flexcache-write-back-interoperability.html |
-| GCP Docs: GCNV FlexCache volume（NFSv4 非サポート記載） | https://cloud.google.com/netapp/volumes/docs/configure-and-use/volumes/cache-ontap-volumes/create-flexcache-volume |
+| GCP Docs: Google Cloud NetApp Volumes FlexCache volume（NFSv4 非サポート記載） | https://cloud.google.com/netapp/volumes/docs/configure-and-use/volumes/cache-ontap-volumes/create-flexcache-volume |
 
 ---
 
@@ -653,7 +653,7 @@ SVM-DR の `identity-preserve true` を使用することで、認証構成の�
 8. NetApp Docs: Microsoft SQL Server DR with ONTAP — https://docs.netapp.com/us-en/ontap-apps-dbs/mssql/mssql-dr-snapmirror.html
 9. AWS Docs: Volume security style — https://docs.aws.amazon.com/fsx/latest/ONTAPGuide/volume-security-style.html
 10. NetApp Docs: Security styles and their effects — https://docs.netapp.com/us-en/ontap/smb-admin/security-styles-their-effects-concept.html
-11. GCP Docs: GCNV FlexCache volume creation — https://cloud.google.com/netapp/volumes/docs/configure-and-use/volumes/cache-ontap-volumes/create-flexcache-volume
+11. GCP Docs: Google Cloud NetApp Volumes FlexCache volume creation — https://cloud.google.com/netapp/volumes/docs/configure-and-use/volumes/cache-ontap-volumes/create-flexcache-volume
 12. Microsoft Docs: ANF cross-region replication requirements — https://learn.microsoft.com/en-us/azure/azure-netapp-files/cross-region-replication-requirements-considerations
 
 ---
@@ -1158,7 +1158,7 @@ CVO on Azure は full ONTAP であり、SnapMirror Async をサポート。FSx f
 
 ---
 
-### XC-006: FSx for ONTAP → Google Cloud NetApp Volumes (GCNV) — External Replication
+### XC-006: FSx for ONTAP → Google Cloud NetApp Volumes — External Replication
 
 | 項目 | 内容 |
 |------|------|
@@ -1169,19 +1169,19 @@ CVO on Azure は full ONTAP であり、SnapMirror Async をサポート。FSx f
 
 **調査結果:**
 
-GCNV External Replication は SnapMirror ベースで、外部 ONTAP システムからの Volume-level レプリケーションをサポート（2025年新機能）。GCP ドキュメントによると、External Replication は "ongoing replication solution for disaster recovery" として設計されており、replication direction の reverse（方向転換）もサポートする。
+Google Cloud NetApp Volumes External Replication は SnapMirror ベースで、外部 ONTAP システムからの Volume-level レプリケーションをサポート（2025年新機能）。GCP ドキュメントによると、External Replication は "ongoing replication solution for disaster recovery" として設計されており、replication direction の reverse（方向転換）もサポートする。
 
-- **ネットワーク要件**: AWS ↔ GCP 間の VPN/Interconnect で Cluster Peering が必要。GCNV 側での Cluster Peering と SVM Peering のセットアップは ONTAP CLI コマンドで実施（GCNV がコマンドを生成し、ソース ONTAP 側で実行する）
-- **最低 ONTAP バージョン（ソース）**: SnapMirror 互換性に準拠（GCNV ドキュメントでは具体的なソース側バージョン要件は明示されていない — 要追加確認）
-- **GCNV 側バージョン**: Google マネージドのためユーザーによるバージョン選択不可
+- **ネットワーク要件**: AWS ↔ GCP 間の VPN/Interconnect で Cluster Peering が必要。Google Cloud NetApp Volumes 側での Cluster Peering と SVM Peering のセットアップは ONTAP CLI コマンドで実施（Google Cloud NetApp Volumes がコマンドを生成し、ソース ONTAP 側で実行する）
+- **最低 ONTAP バージョン（ソース）**: SnapMirror 互換性に準拠（Google Cloud NetApp Volumes ドキュメントでは具体的なソース側バージョン要件は明示されていない — 要追加確認）
+- **Google Cloud NetApp Volumes 側バージョン**: Google マネージドのためユーザーによるバージョン選択不可
 - **RPO 目安**: スケジュール間隔に基づく。Incremental transfer の完了時間はネットワーク帯域幅と変更データ量に依存
-- **GCNV 側構成の注意**: ソースボリュームのパラメータ（サイズ、プロトコル設定、export/snapshot ポリシー）は自動読み取りされないため手動設定が必要
+- **Google Cloud NetApp Volumes 側構成の注意**: ソースボリュームのパラメータ（サイズ、プロトコル設定、export/snapshot ポリシー）は自動読み取りされないため手動設定が必要
 
 **エビデンス:**
 - [GCP Docs — External Replication Overview](https://cloud.google.com/netapp/volumes/docs/protect-data/replicate-ontap/overview)
   - "External replication uses SnapMirror to replicate data from ONTAP-based systems to Google Cloud NetApp Volumes."
   - "Designed as an ongoing replication solution for disaster recovery, where the replication direction can be reversed."
-- [NetApp Community — SnapMirror between ONTAP and GCNV](https://community.netapp.com/t5/Tech-ONTAP-Blogs/SnapMirror-between-ONTAP-and-Google-Cloud-NetApp-Volumes/ba-p/461292)
+- [NetApp Community — SnapMirror between ONTAP and Google Cloud NetApp Volumes](https://community.netapp.com/t5/Tech-ONTAP-Blogs/SnapMirror-between-ONTAP-and-Google-Cloud-NetApp-Volumes/ba-p/461292)
 
 ---
 
@@ -1229,7 +1229,7 @@ ANF のレプリケーション機能は「Azure NetApp Files volume (source) in
 #### Cluster Peering Encryption（TLS in-transit）
 
 - **デフォルト状態**: ONTAP 9.6 以降で新規作成された Cluster Peering 関係は TLS 1.2 AES-256 GCM 暗号化がデフォルトで有効
-- **クロスクラウド動作**: Cluster Peering Encryption は FSx for ONTAP ↔ On-premises ONTAP、FSx for ONTAP ↔ CVO、FSx for ONTAP ↔ GCNV のいずれの構成でも有効に機能する（Peering 確立時に Pre-Shared Key (PSK) による認証と TLS セッション確立）
+- **クロスクラウド動作**: Cluster Peering Encryption は FSx for ONTAP ↔ On-premises ONTAP、FSx for ONTAP ↔ CVO、FSx for ONTAP ↔ Google Cloud NetApp Volumes のいずれの構成でも有効に機能する（Peering 確立時に Pre-Shared Key (PSK) による認証と TLS セッション確立）
 - **パフォーマンス影響**: NetApp KB によると、Cluster Peering Encryption は SnapMirror 転送速度に影響しない
 - **注意事項**: ONTAP 9.5 以前のクラスターとの Peering では暗号化利用不可。FSx for ONTAP は 9.11.1+ のため問題なし
 
@@ -1282,7 +1282,7 @@ ANF のレプリケーション機能は「Azure NetApp Files volume (source) in
 | XC-003 | FSx for ONTAP → On-Premises ONTAP | `supported` | 9.11.1 | 互換性マトリクス参照 | Direct Connect / VPN |
 | XC-004 | FSx for ONTAP → CVO on GCP | `supported` | 9.11.1 | CVO 最新 | AWS↔GCP VPN/Interconnect |
 | XC-005 | FSx for ONTAP → CVO on Azure | `supported` | 9.11.1 | CVO 最新 | AWS↔Azure VPN |
-| XC-006 | FSx for ONTAP → GCNV (External Replication) | `supported` | 9.11.1 (要確認) | GCNV マネージド | AWS↔GCP VPN/Interconnect |
+| XC-006 | FSx for ONTAP → Google Cloud NetApp Volumes (External Replication) | `supported` | 9.11.1 (要確認) | Google Cloud NetApp Volumes マネージド | AWS↔GCP VPN/Interconnect |
 | XC-007 | FSx for ONTAP → ANF | `unsupported` | N/A | N/A | N/A |
 | XC-008 | 暗号化・Snapshot 整合性（横断事項） | `supported` | — | — | — |
 
@@ -1290,8 +1290,8 @@ ANF のレプリケーション機能は「Azure NetApp Files volume (source) in
 
 ### Cross-Cloud SnapMirror — Open Questions
 
-1. **GCNV External Replication のソース側最低 ONTAP バージョン**: GCP ドキュメントではソース ONTAP の明示的なバージョン要件が記載されていない。FSx for ONTAP 9.15.1+ であれば互換性が高いと推定されるが確認が必要
-2. **GCNV External Replication での S3 AP アタッチ済みボリュームの挙動**: S3 AP メタデータが SnapMirror 転送で GCNV に正しく伝搬されるかは未文書化（S3 AP は AWS 固有機能であるため、GCNV 側では S3 AP として機能しない — NFS/SMB アクセスのみ）
+1. **Google Cloud NetApp Volumes External Replication のソース側最低 ONTAP バージョン**: GCP ドキュメントではソース ONTAP の明示的なバージョン要件が記載されていない。FSx for ONTAP 9.15.1+ であれば互換性が高いと推定されるが確認が必要
+2. **Google Cloud NetApp Volumes External Replication での S3 AP アタッチ済みボリュームの挙動**: S3 AP メタデータが SnapMirror 転送で Google Cloud NetApp Volumes に正しく伝搬されるかは未文書化（S3 AP は AWS 固有機能であるため、Google Cloud NetApp Volumes 側では S3 AP として機能しない — NFS/SMB アクセスのみ）
 3. **ANF への代替パスの実現性**: FSx for ONTAP → CVO on Azure → ANF (CVR 経由) の多段構成が実用的かは要検証
 4. **S3 AP 書き込みと Snapshot の厳密なアトミシティ**: 大容量ファイルの multipart upload 中の Snapshot 動作は検証で確認が望ましい
 
@@ -1626,7 +1626,7 @@ FlexCache の Intercluster LIF 構成要件を各クロスバウンダリパス�
 | FSx ↔ FSx（クロスリージョン） | 自動構成 | 自動構成 | Transit Gateway / VPC Peering | データ変更レートに依存 |
 | FSx ↔ On-premises ONTAP | 自動構成（FSx 側） | 手動構成（On-prem 側） | Direct Connect / VPN | 1 Gbps 以上推奨 |
 | FSx ↔ CVO (GCP/Azure) | 自動構成（FSx 側） | CVO 側で構成 | Cross-cloud VPN | 1 Gbps 以上推奨 |
-| ONTAP ↔ GCNV (Cache) | 手動構成（Origin 側） | GCNV マネージド | HA VPN / Interconnect | ワークロード依存 |
+| ONTAP ↔ Google Cloud NetApp Volumes (Cache) | 手動構成（Origin 側） | Google Cloud NetApp Volumes マネージド | HA VPN / Interconnect | ワークロード依存 |
 
 **推奨最大 RTT レイテンシ閾値:**
 
@@ -1648,31 +1648,31 @@ FlexCache の Intercluster LIF 構成要件を各クロスバウンダリパス�
 
 ---
 
-### FCXC-005: GCNV/ANF との FlexCache の対応状況と代替手段
+### FCXC-005: Google Cloud NetApp Volumes/ANF との FlexCache の対応状況と代替手段
 
 | 項目 | 内容 |
 |------|------|
 | **Finding ID** | FCXC-005 |
 | **Requirement Ref** | Requirement 9, AC 9.5 |
-| **分類** | `undocumented`（FSx for ONTAP との組み合わせは GCNV・ANF とも未確認） |
+| **分類** | `undocumented`（FSx for ONTAP との組み合わせは Google Cloud NetApp Volumes・ANF とも未確認） |
 | **公開分類** | publicly verifiable |
 
 #### 調査結果
 
-AWS の[対応構成](https://docs.aws.amazon.com/fsx/latest/ONTAPGuide/using-flexcache.html)は GCNV も ANF も挙げていない。相手側のドキュメントは「外部の ONTAP Origin」として要件を書き、FSx for ONTAP を名指ししていない（[S3-Burst-on-ONTAP-Files の調査、2026-09-20](https://github.com/Yoshiki0705/S3-Burst-on-ONTAP-Files/blob/main/docs/ja/verification-status.md)）。このリポジトリでも実機では確かめていない。
+AWS の[対応構成](https://docs.aws.amazon.com/fsx/latest/ONTAPGuide/using-flexcache.html)は Google Cloud NetApp Volumes も ANF も挙げていない。相手側のドキュメントは「外部の ONTAP Origin」として要件を書き、FSx for ONTAP を名指ししていない（[S3-Burst-on-ONTAP-Files の調査、2026-09-20](https://github.com/Yoshiki0705/S3-Burst-on-ONTAP-Files/blob/main/docs/ja/verification-status.md)）。このリポジトリでも実機では確かめていない。
 
-**Google Cloud NetApp Volumes (GCNV):**
+**Google Cloud NetApp Volumes:**
 
 Google の[FlexCache の作成](https://cloud.google.com/netapp/volumes/docs/configure-and-use/volumes/cache-ontap-volumes/create-flexcache-volume)は、ONTAP モードのボリュームは Origin にも Cache にもなり、それ以外のボリュームは Cache にしかなれないと書いている。
 
-- FSx for ONTAP (Origin) → GCNV (Cache): **未確認**（GCNV 側の要件は FSx for ONTAP が満たせる形だが、組み合わせの記載はない）
-- GCNV (Origin) → FSx for ONTAP (Cache): **未確認**（Origin にできるのは ONTAP モードの GCNV ボリュームだけ）
+- FSx for ONTAP (Origin) → Google Cloud NetApp Volumes (Cache): **未確認**（Google Cloud NetApp Volumes 側の要件は FSx for ONTAP が満たせる形だが、組み合わせの記載はない）
+- Google Cloud NetApp Volumes (Origin) → FSx for ONTAP (Cache): **未確認**（Origin にできるのは ONTAP モードの Google Cloud NetApp Volumes ボリュームだけ）
 
-GCNV FlexCache の制約:
-- **NFSv4 非サポート**: GCNV の FlexCache は NFSv3 のみ対応（プラットフォーム固有の制限）
-- Write-around mode がデフォルト。Write-back も利用可能だが、GCNV 公式ドキュメントでは write-around を推奨
+Google Cloud NetApp Volumes FlexCache の制約:
+- **NFSv4 非サポート**: Google Cloud NetApp Volumes の FlexCache は NFSv3 のみ対応（プラットフォーム固有の制限）
+- Write-around mode がデフォルト。Write-back も利用可能だが、Google Cloud NetApp Volumes 公式ドキュメントでは write-around を推奨
 - Global file locking はオプション（有効化するとパフォーマンスに影響）
-- GCNV が Cache の場合、Origin への接続断時に disconnected mode で既にキャッシュされたデータへの read は継続可能
+- Google Cloud NetApp Volumes が Cache の場合、Origin への接続断時に disconnected mode で既にキャッシュされたデータへの read は継続可能
 
 **Azure NetApp Files (ANF) — FSx for ONTAP との組み合わせは未確認:**
 
@@ -1682,8 +1682,8 @@ Microsoft の [Cache の要件](https://learn.microsoft.com/en-us/azure/azure-ne
 
 | ターゲット | FlexCache | 代替手段 |
 |-----------|:---------:|---------|
-| GCNV (Cache) | 未確認 | 組み合わせを確認するまでは SnapMirror External Replication (XC-006) |
-| GCNV (Origin) | 未確認（ONTAP モードのボリュームのみ対象） | SnapMirror External Replication (XC-006) で GCNV にデータ配置 → GCNV から NFS 提供 |
+| Google Cloud NetApp Volumes (Cache) | 未確認 | 組み合わせを確認するまでは SnapMirror External Replication (XC-006) |
+| Google Cloud NetApp Volumes (Origin) | 未確認（ONTAP モードのボリュームのみ対象） | SnapMirror External Replication (XC-006) で Google Cloud NetApp Volumes にデータ配置 → Google Cloud NetApp Volumes から NFS 提供 |
 | ANF | 未確認 | SnapMirror → CVO on Azure → ANF (CVR) の多段構成、または CVO on Azure を直接利用 |
 
 #### エビデンス
@@ -1692,8 +1692,8 @@ Microsoft の [Cache の要件](https://learn.microsoft.com/en-us/azure/azure-ne
 - [GCP Docs: Create a FlexCache volume（ONTAP モードのボリュームは Origin にも Cache にもなる）](https://cloud.google.com/netapp/volumes/docs/configure-and-use/volumes/cache-ontap-volumes/create-flexcache-volume)
 - [Microsoft Learn: Azure NetApp Files cache requirements](https://learn.microsoft.com/en-us/azure/azure-netapp-files/cache-requirements)
 - [S3-Burst-on-ONTAP-Files: 検証状況（2026-09-20 の調査）](https://github.com/Yoshiki0705/S3-Burst-on-ONTAP-Files/blob/main/docs/ja/verification-status.md)
-- [GCP Blog: Announcing enhancements to GCNV（FlexCache GA 発表）](https://cloud.google.com/blog/products/storage-data-transfer/announcing-enhancements-to-google-cloud-netapp-volumes/)
-- [NetApp Community: Introducing FlexCache for GCNV](https://community.netapp.com/t5/Tech-ONTAP-Blogs/Introducing-FlexCache-for-Google-Cloud-NetApp-Volumes/ba-p/464229)
+- [GCP Blog: Announcing enhancements to Google Cloud NetApp Volumes（FlexCache GA 発表）](https://cloud.google.com/blog/products/storage-data-transfer/announcing-enhancements-to-google-cloud-netapp-volumes/)
+- [NetApp Community: Introducing FlexCache for Google Cloud NetApp Volumes](https://community.netapp.com/t5/Tech-ONTAP-Blogs/Introducing-FlexCache-for-Google-Cloud-NetApp-Volumes/ba-p/464229)
 
 ---
 
@@ -1812,9 +1812,9 @@ NetApp 公式ドキュメントに記載: "In the event a cache with an XLD for 
 
 > **警告**: 手動 XLD revoke は disconnected cache の dirty data を喪失する。壊滅的な障害時のみ使用すべき。
 
-**GCNV Cache での disconnect 動作:**
+**Google Cloud NetApp Volumes Cache での disconnect 動作:**
 
-GCP ドキュメントによると、GCNV FlexCache でも「Enhanced availability: If a network disconnects from the origin (disconnected mode), the cache can continue to serve data that's already cached」と記載されており、write-around mode での既キャッシュデータ read 継続が確認されている。
+GCP ドキュメントによると、Google Cloud NetApp Volumes FlexCache でも「Enhanced availability: If a network disconnects from the origin (disconnected mode), the cache can continue to serve data that's already cached」と記載されており、write-around mode での既キャッシュデータ read 継続が確認されている。
 
 #### エビデンス
 
@@ -1834,7 +1834,7 @@ GCP ドキュメントによると、GCNV FlexCache でも「Enhanced availabili
 | FCXC-002 | FSx for ONTAP ↔ On-Premises ONTAP (DX/VPN) | `supported` | なし |
 | FCXC-003 | FSx for ONTAP ↔ CVO (GCP/Azure) | `undocumented` | 実機検証（AWS の対応構成に記載なし） |
 | FCXC-004 | Intercluster LIF 構成要件（パス別/RTT 閾値） | `supported` | なし |
-| FCXC-005 | GCNV/ANF FlexCache 対応状況と代替手段 | `undocumented` | 実機検証（FSx for ONTAP との組み合わせの記載なし） |
+| FCXC-005 | Google Cloud NetApp Volumes/ANF FlexCache 対応状況と代替手段 | `undocumented` | 実機検証（FSx for ONTAP との組み合わせの記載なし） |
 | FCXC-006 | ネットワークレイテンシの FlexCache パフォーマンス影響 | `supported` | なし |
 | FCXC-007 | FlexCache Disconnect Mode（WAN 切断時動作） | `supported` | なし |
 
@@ -1842,11 +1842,11 @@ GCP ドキュメントによると、GCNV FlexCache でも「Enhanced availabili
 - **supported（明確にサポート確認済み）**: 5件（FCXC-001, 002, 004, 006, 007）
 - **partially_supported（条件付き）**: 0件
 - **unsupported**: 0件
-- **undocumented — validation required**: 2件（FCXC-003 — CVO、FCXC-005 — GCNV・ANF。いずれも FSx for ONTAP との組み合わせが未確認）
+- **undocumented — validation required**: 2件（FCXC-003 — CVO、FCXC-005 — Google Cloud NetApp Volumes・ANF。いずれも FSx for ONTAP との組み合わせが未確認）
 
 **主要な設計判断ポイント:**
 1. **Write mode 選択**: WAN RTT ≤ 200ms かつ大ファイル中心のワークロードであれば write-back が有効。それ以外は write-around を推奨
-2. **GCNV 利用時**: FSx for ONTAP との FlexCache は未確認。Google のドキュメントでは、Origin にできるのは ONTAP モードのボリュームだけで、それ以外は Cache のみ。NFSv4 非サポートに注意
+2. **Google Cloud NetApp Volumes 利用時**: FSx for ONTAP との FlexCache は未確認。Google のドキュメントでは、Origin にできるのは ONTAP モードのボリュームだけで、それ以外は Cache のみ。NFSv4 非サポートに注意
 3. **ANF へのデータ配信**: FSx for ONTAP との FlexCache は未確認。確認するまでは SnapMirror → CVO on Azure 経由、または CVO on Azure を直接利用
 4. **Disconnect 耐性**: Write-around mode はキャッシュ済みデータの read 継続が可能で耐障害性が高い。Write-back mode は disconnect 時にファイルレベルで I/O ブロックが発生するリスクがある
 
@@ -1865,9 +1865,9 @@ GCP ドキュメントによると、GCNV FlexCache でも「Enhanced availabili
 | 7 | NetApp KB: High latency delete operations due to high WAN RTT | https://kb.netapp.com/on-prem/ontap/Perf/Perf-KBs/High_latency_when_performing_delete_operations_due_to_high_WAN_RTT | 2026-07-14 |
 | 8 | NetApp KB: FlexCache Volumes Disconnected After Firewall Upgrade | https://kb.netapp.com/on-prem/ontap/da/NAS/NAS-KBs/FlexCache_Volumes_Disconnected_After_Firewall_Upgrade | 2026-07-14 |
 | 9 | NetApp Docs: Accelerate data access with FlexCache on CVO | https://docs.netapp.com/us-en/bluexp-cloud-volumes-ontap/task-accelerate-data-access.html | 2026-07-14 |
-| 10 | GCP Docs: FlexCache overview (GCNV) | https://docs.cloud.google.com/netapp/volumes/docs/configure-and-use/volumes/cache-ontap-volumes/overview | 2026-07-14 |
-| 11 | GCP Blog: Announcing enhancements to GCNV | https://cloud.google.com/blog/products/storage-data-transfer/announcing-enhancements-to-google-cloud-netapp-volumes/ | 2026-07-14 |
-| 12 | NetApp Community: Introducing FlexCache for GCNV | https://community.netapp.com/t5/Tech-ONTAP-Blogs/Introducing-FlexCache-for-Google-Cloud-NetApp-Volumes/ba-p/464229 | 2026-07-14 |
+| 10 | GCP Docs: FlexCache overview (Google Cloud NetApp Volumes) | https://docs.cloud.google.com/netapp/volumes/docs/configure-and-use/volumes/cache-ontap-volumes/overview | 2026-07-14 |
+| 11 | GCP Blog: Announcing enhancements to Google Cloud NetApp Volumes | https://cloud.google.com/blog/products/storage-data-transfer/announcing-enhancements-to-google-cloud-netapp-volumes/ | 2026-07-14 |
+| 12 | NetApp Community: Introducing FlexCache for Google Cloud NetApp Volumes | https://community.netapp.com/t5/Tech-ONTAP-Blogs/Introducing-FlexCache-for-Google-Cloud-NetApp-Volumes/ba-p/464229 | 2026-07-14 |
 | 13 | NetApp Docs: Data Replication Encryption | https://docs.netapp.com/us-en/ontap-technical-reports/ontap-security-hardening/data-replication-encryption.html | 2026-07-14 |
 | 14 | NetApp Blog: How FlexCache Makes the World Smaller | https://www.netapp.com/blog/how-netapp-flexcache-makes-the-world-smaller/ | 2026-07-14 |
 | 15 | NetApp KB: Why can clients still access FlexCache if origin disconnected | https://kb.netapp.com/on-prem/ontap/da/NAS/NAS-KBs/Why_can_clients_still_access_a_FlexCache_volume_if_the_origin_is_disconnected | 2026-07-14 |
@@ -1881,7 +1881,7 @@ GCP ドキュメントによると、GCNV FlexCache でも「Enhanced availabili
 
 ### Feature × Platform 互換性マトリクス
 
-| Feature | Min ONTAP (Source) | Min ONTAP (Dest) | FSx for ONTAP | On-prem ONTAP | CVO | GCNV | ANF |
+| Feature | Min ONTAP (Source) | Min ONTAP (Dest) | FSx for ONTAP | On-prem ONTAP | CVO | Google Cloud NetApp Volumes | ANF |
 |---------|:--:|:--:|:--:|:--:|:--:|:--:|:--:|
 | S3 AP (basic) | 9.14.1 | N/A | ✅ | N/A | N/A | N/A | N/A |
 | S3 NAS bucket | 9.12.1 | N/A | ✅ | ✅ | ✅ | ? | N/A |
@@ -1918,7 +1918,7 @@ GCP ドキュメントによると、GCNV FlexCache でも「Enhanced availabili
 
 > **注意**: FSx for ONTAP の ONTAP バージョンは AWS マネジメントコンソールおよび `describe-file-systems` API では確認できない。ONTAP REST API（management endpoint）に fsxadmin 資格情報で認証して取得する必要がある。パスワードは AWS Secrets Manager に保管されていることが一般的であり、直接の値インライン記載は避けるべきである。
 
-#### Google Cloud NetApp Volumes (GCNV)
+#### Google Cloud NetApp Volumes
 
 | 項目 | 内容 |
 |------|------|
@@ -2091,12 +2091,12 @@ SnapMirror は異なる ONTAP バージョン間のレプリケーションを�
 **ユースケース**: AWS で収集したデータを GCP または Azure のワークロードから NFS/SMB でアクセスする
 
 ```
-┌─────────────────────┐    VPN/Interconnect    ┌─────────────────────────────┐
-│  AWS                │◄──────────────────────▶│  Google Cloud               │
-│  FSx for ONTAP      │── SnapMirror ─────────▶│  GCNV (External Repl.)      │
-│  S3 AP (Source)     │── FlexCache Origin ───▶│  GCNV (Cache Volume)        │
-│                     │── SnapMirror ─────────▶│  CVO on GCP (Full ONTAP)    │
-└─────────────────────┘                        └─────────────────────────────┘
+┌─────────────────────┐    VPN/Interconnect    ┌────────────────────────────────────────────────┐
+│  AWS                │◄──────────────────────▶│  Google Cloud                                  │
+│  FSx for ONTAP      │── SnapMirror ─────────▶│  Google Cloud NetApp Volumes (External Repl.)  │
+│  S3 AP (Source)     │── FlexCache Origin ───▶│  Google Cloud NetApp Volumes (Cache Volume)    │
+│                     │── SnapMirror ─────────▶│  CVO on GCP (Full ONTAP)                       │
+└─────────────────────┘                        └────────────────────────────────────────────────┘
 
 ┌─────────────────────┐    VPN                  ┌─────────────────────────────┐
 │  AWS                │◄──────────────────────▶ │  Microsoft Azure            │
@@ -2110,8 +2110,8 @@ SnapMirror は異なる ONTAP バージョン間のレプリケーションを�
 
 | 宛先 | 方式 | 制約 |
 |------|------|------|
-| GCNV（External Replication） | SnapMirror | NFS/SMB アクセス可。S3 AP はなし。GCP マネージド |
-| GCNV（FlexCache Cache） | FlexCache | FSx for ONTAP との組み合わせは未確認（FCXC-005）。NFSv3 限定。write-around 推奨 |
+| Google Cloud NetApp Volumes（External Replication） | SnapMirror | NFS/SMB アクセス可。S3 AP はなし。GCP マネージド |
+| Google Cloud NetApp Volumes（FlexCache Cache） | FlexCache | FSx for ONTAP との組み合わせは未確認（FCXC-005）。NFSv3 限定。write-around 推奨 |
 | CVO on GCP | SnapMirror / FlexCache | Full ONTAP。運用コストはユーザー負担。FlexCache は未確認（FCXC-003） |
 
 **Azure 宛ての選択肢:**
@@ -2125,12 +2125,12 @@ SnapMirror は異なる ONTAP バージョン間のレプリケーションを�
 **制約:**
 - クロスクラウド VPN/Interconnect のレイテンシ（一般的に 20〜100ms）
 - FlexCache write-back は RTT ≤ 200ms で推奨（クロスクラウドでは write-around 推奨）
-- GCNV FlexCache は NFSv4 非サポート
+- Google Cloud NetApp Volumes FlexCache は NFSv4 非サポート
 - ANF へのダイレクト SnapMirror / FlexCache は不可
 
 **推奨:**
-- GCP への低レイテンシ read アクセス → GCNV FlexCache（Cache）が最もマネージドで運用負荷が低い
-- GCP への Full DR → GCNV External Replication（SnapMirror）
+- GCP への低レイテンシ read アクセス → Google Cloud NetApp Volumes FlexCache（Cache）が最もマネージドで運用負荷が低い
+- GCP への Full DR → Google Cloud NetApp Volumes External Replication（SnapMirror）
 - Azure へのデータ配信 → CVO on Azure（SnapMirror）が唯一の実用的選択肢
 - マルチクラウドで書き込みが発生する場合 → SnapMirror break + デスティネーション RW 昇格パターンを採用
 
@@ -2311,7 +2311,7 @@ SnapMirror と FlexCache は**競合する技術ではなく、異なるユー�
 | # | 質問 | 関連 Finding | 優先度 | 解決方法 |
 |---|------|:------------:|:------:|---------|
 | 1 | ~~FlexCache Cache Volume に S3 AP を独立アタッチ可能か？~~ 2026-09-13 解決: 不可（9.18.1P5 実測） | FC-002 | — | 実機検証済み |
-| 2 | GCNV External Replication のソース側最低 ONTAP バージョン要件は？ | XC-006 | P2 | GCP ドキュメント更新待ちまたは検証 |
+| 2 | Google Cloud NetApp Volumes External Replication のソース側最低 ONTAP バージョン要件は？ | XC-006 | P2 | GCP ドキュメント更新待ちまたは検証 |
 | 3 | FlexGroup + S3 AP + FlexCache Origin の3要素組み合わせは安定動作するか？ | FC-007 | P2 | 実機検証 |
 | 4 | ANF への代替パス（CVO on Azure 経由 CVR）は実用的か？ | XC-007 | P3 | アーキテクチャ設計 + コスト評価 |
 
@@ -2389,10 +2389,10 @@ SnapMirror と FlexCache は**競合する技術ではなく、異なるユー�
 
 | # | タイトル | URL |
 |---|---------|-----|
-| 1 | External Replication Overview (GCNV) | https://cloud.google.com/netapp/volumes/docs/protect-data/replicate-ontap/overview |
-| 2 | FlexCache overview (GCNV) | https://docs.cloud.google.com/netapp/volumes/docs/configure-and-use/volumes/cache-ontap-volumes/overview |
-| 3 | Create FlexCache volume (GCNV) | https://cloud.google.com/netapp/volumes/docs/configure-and-use/volumes/cache-ontap-volumes/create-flexcache-volume |
-| 4 | Announcing enhancements to GCNV (Blog) | https://cloud.google.com/blog/products/storage-data-transfer/announcing-enhancements-to-google-cloud-netapp-volumes/ |
+| 1 | External Replication Overview (Google Cloud NetApp Volumes) | https://cloud.google.com/netapp/volumes/docs/protect-data/replicate-ontap/overview |
+| 2 | FlexCache overview (Google Cloud NetApp Volumes) | https://docs.cloud.google.com/netapp/volumes/docs/configure-and-use/volumes/cache-ontap-volumes/overview |
+| 3 | Create FlexCache volume (Google Cloud NetApp Volumes) | https://cloud.google.com/netapp/volumes/docs/configure-and-use/volumes/cache-ontap-volumes/create-flexcache-volume |
+| 4 | Announcing enhancements to Google Cloud NetApp Volumes (Blog) | https://cloud.google.com/blog/products/storage-data-transfer/announcing-enhancements-to-google-cloud-netapp-volumes/ |
 
 ### Microsoft Azure Documentation
 
@@ -2405,8 +2405,8 @@ SnapMirror と FlexCache は**競合する技術ではなく、異なるユー�
 
 | # | タイトル | URL |
 |---|---------|-----|
-| 1 | SnapMirror between ONTAP and GCNV | https://community.netapp.com/t5/Tech-ONTAP-Blogs/SnapMirror-between-ONTAP-and-Google-Cloud-NetApp-Volumes/ba-p/461292 |
-| 2 | Introducing FlexCache for GCNV | https://community.netapp.com/t5/Tech-ONTAP-Blogs/Introducing-FlexCache-for-Google-Cloud-NetApp-Volumes/ba-p/464229 |
+| 1 | SnapMirror between ONTAP and Google Cloud NetApp Volumes | https://community.netapp.com/t5/Tech-ONTAP-Blogs/SnapMirror-between-ONTAP-and-Google-Cloud-NetApp-Volumes/ba-p/461292 |
+| 2 | Introducing FlexCache for Google Cloud NetApp Volumes | https://community.netapp.com/t5/Tech-ONTAP-Blogs/Introducing-FlexCache-for-Google-Cloud-NetApp-Volumes/ba-p/464229 |
 | 3 | Azure Storage Replication SnapMirror (Blog) | https://www.netapp.com/blog/azure-storage-replication-snapmirror/ |
 | 4 | Cross-Region Replication with CVO | https://www.netapp.com/learn/cross-region-replication-with-cloud-volumes-ontap |
 | 5 | How FlexCache Makes the World Smaller | https://www.netapp.com/blog/how-netapp-flexcache-makes-the-world-smaller/ |

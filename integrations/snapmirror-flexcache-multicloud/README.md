@@ -11,7 +11,7 @@ Amazon FSx for NetApp ONTAP の S3 Access Point（FSx for ONTAP S3 AP）を利�
 - FSx for ONTAP（同一/別リージョン）
 - On-premises ONTAP
 - Cloud Volumes ONTAP on GCP / Azure
-- Google Cloud NetApp Volumes (GCNV)
+- Google Cloud NetApp Volumes
 
 宛先では NFS/SMB プロトコルによるセキュアなファイルレベル認証アクセスを提供する。
 
@@ -110,7 +110,7 @@ cp scripts/validation/cross-region-params.env.example scripts/validation/cross-r
 | 03 | [FlexCache オンプレミス](docs/ja/demo-guide-03-flexcache-on-premises.md) | FSx → オンプレ ONTAP | DX / VPN | ~90分 |
 | 04 | [FlexCache CVO on GCP](docs/ja/demo-guide-04-flexcache-cvo-gcp.md) | FSx → CVO on GCP | HA VPN | ~120分 |
 | 05 | [FlexCache CVO on Azure](docs/ja/demo-guide-05-flexcache-cvo-azure.md) | FSx → CVO on Azure | Azure VPN GW | ~120分 |
-| 06 | [FlexCache GCNV](docs/ja/demo-guide-06-flexcache-gcnv.md) | FSx → GCNV（Cache のみ） | HA VPN | ~90分 |
+| 06 | [FlexCache（Google Cloud NetApp Volumes）](docs/ja/demo-guide-06-flexcache-gcnv.md) | FSx → Google Cloud NetApp Volumes（Cache のみ） | HA VPN | ~90分 |
 
 ### SnapMirror パターン
 
@@ -120,7 +120,7 @@ cp scripts/validation/cross-region-params.env.example scripts/validation/cross-r
 | 08 | [SnapMirror オンプレミス](docs/ja/demo-guide-08-snapmirror-on-premises.md) | FSx → オンプレ ONTAP | DX / VPN | ~60分 |
 | 09 | [SnapMirror CVO on GCP](docs/ja/demo-guide-09-snapmirror-cvo-gcp.md) | FSx → CVO on GCP | HA VPN | ~120分 |
 | 10 | [SnapMirror CVO on Azure](docs/ja/demo-guide-10-snapmirror-cvo-azure.md) | FSx → CVO on Azure | Azure VPN GW | ~120分 |
-| 11 | [SnapMirror GCNV](docs/ja/demo-guide-11-snapmirror-gcnv.md) | FSx → GCNV（External Replication） | HA VPN | ~90分 |
+| 11 | [SnapMirror（Google Cloud NetApp Volumes）](docs/ja/demo-guide-11-snapmirror-gcnv.md) | FSx → Google Cloud NetApp Volumes（External Replication） | HA VPN | ~90分 |
 
 ### パス選択ガイド
 
@@ -137,8 +137,8 @@ cp scripts/validation/cross-region-params.env.example scripts/validation/cross-r
 │
 ├─ 宛先が GCP
 │   ├─ フル ONTAP 機能が必要 → Guide 04 (FlexCache CVO) or Guide 09 (SnapMirror CVO)
-│   ├─ マネージドで手軽に → Guide 06 (FlexCache GCNV, read-only)
-│   └─ マネージドで DR → Guide 11 (SnapMirror GCNV External Replication)
+│   ├─ マネージドで手軽に → Guide 06 (FlexCache to Google Cloud NetApp Volumes, read-only)
+│   └─ マネージドで DR → Guide 11 (SnapMirror to Google Cloud NetApp Volumes External Replication)
 │
 └─ 宛先が Azure
     ├─ CVO 利用可能 → Guide 05 (FlexCache CVO) or Guide 10 (SnapMirror CVO)

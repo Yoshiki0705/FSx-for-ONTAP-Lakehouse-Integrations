@@ -47,8 +47,8 @@ FSx for ONTAP S3 AP is based on ONTAP's "S3 NAS bucket (S3 multiprotocol)" mecha
 | SVM-DR unsupported with S3 NAS bucket SVMs | SM-004 | Volume-level SnapMirror only. No automatic SVM config replication |
 | ANF SnapMirror unsupported | XC-007 | Azure delivery requires CVO on Azure |
 | SnapMirror Synchronous unsupported for S3 NAS bucket | SM-001 | RPO=0 not achievable. Async only (minimum 5-min intervals) |
-| GCNV can be a FlexCache Origin only for ONTAP-mode volumes (Google documentation); other GCNV volumes are Cache only | FCXC-005 | Read distribution from a non-ONTAP-mode GCNV volume requires SnapMirror. FSx for ONTAP paired with GCNV is not confirmed |
-| GCNV FlexCache does not support NFSv4 | FCXC-005 | NFSv3 access only to GCNV Cache Volumes |
+| Google Cloud NetApp Volumes can be a FlexCache Origin only for ONTAP-mode volumes (Google documentation); other Google Cloud NetApp Volumes volumes are Cache only | FCXC-005 | Read distribution from a non-ONTAP-mode Google Cloud NetApp Volumes volume requires SnapMirror. FSx for ONTAP paired with Google Cloud NetApp Volumes is not confirmed |
+| Google Cloud NetApp Volumes FlexCache does not support NFSv4 | FCXC-005 | NFSv3 access only to Google Cloud NetApp Volumes Cache Volumes |
 | FlexCache write-back not recommended for RTT > 200ms | FCXC-006 | Write-around mode recommended for cross-cloud |
 
 ### Key Prerequisites (What you need)
@@ -57,7 +57,7 @@ FSx for ONTAP S3 AP is based on ONTAP's "S3 NAS bucket (S3 multiprotocol)" mecha
 |-------------|-----------------|---------|
 | Intercluster LIF | All SnapMirror / FlexCache paths | Auto-configured on FSx for ONTAP; manual on on-premises/CVO |
 | Cluster Peering (TLS 1.2 encryption) | All cross-cluster configs | Default enabled ONTAP 9.6+ |
-| VPN / Direct Connect / Interconnect | On-premises / CVO / GCNV destinations | TCP 11104, 11105 + ICMP reachability required |
+| VPN / Direct Connect / Interconnect | On-premises / CVO / Google Cloud NetApp Volumes destinations | TCP 11104, 11105 + ICMP reachability required |
 | Active Directory (for SMB access) | Destination SVM | AD join required. Same domain or trust relationship recommended |
 | ONTAP 9.15.1+ (both Origin/Cache) | FlexCache write-back mode | 9.17.1P1+ recommended |
 | ONTAP 9.12.1+ (Origin) | S3 NAS bucket + FlexCache | Minimum for S3 NAS bucket as FlexCache Origin |
@@ -71,7 +71,7 @@ FSx for ONTAP S3 AP is based on ONTAP's "S3 NAS bucket (S3 multiprotocol)" mecha
 | FSx for ONTAP | On-premises ONTAP | Yes | Yes | Direct Connect / VPN |
 | FSx for ONTAP | CVO on GCP | Yes | Not confirmed | Cross-cloud VPN. FlexCache: FCXC-003 |
 | FSx for ONTAP | CVO on Azure | Yes | Not confirmed | Cross-cloud VPN. FlexCache: FCXC-003 |
-| FSx for ONTAP | GCNV | Yes | Not confirmed | External Replication. FlexCache: FCXC-005 |
+| FSx for ONTAP | Google Cloud NetApp Volumes | Yes | Not confirmed | External Replication. FlexCache: FCXC-005 |
 | FSx for ONTAP | ANF | No | Not confirmed | SnapMirror unsupported (XC-007). Use CVO on Azure. FlexCache: FCXC-005 |
 
 ### S3 NAS Bucket Compatibility with FlexCache / SnapMirror
@@ -426,7 +426,7 @@ S3 AP write to Origin
 | XC-003 | FSx for ONTAP → On-Premises ONTAP | `supported` | 9.11.1 | IMT reference | DX / VPN |
 | XC-004 | FSx for ONTAP → CVO on GCP | `supported` | 9.11.1 | CVO latest | AWS↔GCP VPN |
 | XC-005 | FSx for ONTAP → CVO on Azure | `supported` | 9.11.1 | CVO latest | AWS↔Azure VPN |
-| XC-006 | FSx for ONTAP → GCNV (External Replication) | `supported` | 9.11.1 (est.) | GCNV managed | AWS↔GCP VPN |
+| XC-006 | FSx for ONTAP → Google Cloud NetApp Volumes (External Replication) | `supported` | 9.11.1 (est.) | Google Cloud NetApp Volumes managed | AWS↔GCP VPN |
 
 All paths use standard Cluster Peering with TLS 1.2 encryption (default enabled since ONTAP 9.6).
 
@@ -451,7 +451,7 @@ All paths use standard Cluster Peering with TLS 1.2 encryption (default enabled 
 2. FSx for ONTAP → CVO on Azure (SnapMirror) → ANF (via AzCopy/DataSync for file-level sync)
 3. AWS DataSync / rsync for direct file-level sync to ANF
 
-**Context:** GCNV supports External Replication from external ONTAP systems (GA 2024). ANF does not currently offer an equivalent external peering interface. Each managed service has its own architectural decisions regarding external connectivity.
+**Context:** Google Cloud NetApp Volumes supports External Replication from external ONTAP systems (GA 2024). ANF does not currently offer an equivalent external peering interface. Each managed service has its own architectural decisions regarding external connectivity.
 
 **Evidence:**
 - [Microsoft Docs: Understand ANF Replication](https://learn.microsoft.com/en-us/azure/azure-netapp-files/replication)
@@ -501,16 +501,16 @@ Cross-region and cross-cloud SnapMirror transfers move data to different geograp
 | FCXC-002 | FSx for ONTAP → On-premises (DX/VPN) | supported | Direct Connect or VPN; RTT impacts performance |
 | FCXC-003 | FSx for ONTAP → CVO (GCP/Azure) | undocumented | Not confirmed. AWS's [supported FlexCache configurations](https://docs.aws.amazon.com/fsx/latest/ONTAPGuide/using-flexcache.html) list only on-premises ONTAP ↔ FSx for ONTAP and FSx for ONTAP ↔ FSx for ONTAP; an AWS blog mentions CVO, which is not service documentation ([S3-Burst-on-ONTAP-Files review, 2026-09-20](https://github.com/Yoshiki0705/S3-Burst-on-ONTAP-Files/blob/main/docs/en/verification-status.md)). Not validated in this repository. If built: cross-cloud VPN; write-around recommended for high RTT |
 | FCXC-004 | Intercluster LIF requirements | supported | TCP 11104/11105 + ICMP; auto-configured on FSx for ONTAP |
-| FCXC-005 | GCNV/ANF FlexCache support | undocumented | Not confirmed for a pairing with FSx for ONTAP. GCNV: Google documents that ONTAP-mode volumes can be an Origin or a Cache and other volumes only a Cache. ANF: Microsoft documents ANF as a Cache of an external ONTAP origin (source cluster ONTAP 9.15.1 or later) and states nothing about ANF as an Origin. Neither side names FSx for ONTAP, and AWS's supported-configurations list names neither ([S3-Burst-on-ONTAP-Files review, 2026-09-20](https://github.com/Yoshiki0705/S3-Burst-on-ONTAP-Files/blob/main/docs/en/verification-status.md)) |
+| FCXC-005 | Google Cloud NetApp Volumes/ANF FlexCache support | undocumented | Not confirmed for a pairing with FSx for ONTAP. Google Cloud NetApp Volumes: Google documents that ONTAP-mode volumes can be an Origin or a Cache and other volumes only a Cache. ANF: Microsoft documents ANF as a Cache of an external ONTAP origin (source cluster ONTAP 9.15.1 or later) and states nothing about ANF as an Origin. Neither side names FSx for ONTAP, and AWS's supported-configurations list names neither ([S3-Burst-on-ONTAP-Files review, 2026-09-20](https://github.com/Yoshiki0705/S3-Burst-on-ONTAP-Files/blob/main/docs/en/verification-status.md)) |
 | FCXC-006 | Network latency impact | supported | Read-heavy: tolerant to high RTT. Write-back: <= 200ms recommended |
 | FCXC-007 | FlexCache disconnect mode | supported | Write-back: hung I/O until reconnect. Write-around: Origin reads continue |
 
-### FCXC-005 Detail: GCNV FlexCache Constraints
+### FCXC-005 Detail: Google Cloud NetApp Volumes FlexCache Constraints
 
-- GCNV ONTAP-mode volumes can be an Origin or a Cache; all other GCNV volumes can only be a Cache ([Google Cloud: create a FlexCache volume](https://cloud.google.com/netapp/volumes/docs/configure-and-use/volumes/cache-ontap-volumes/create-flexcache-volume))
-- FSx for ONTAP ↔ GCNV in either direction is not confirmed: AWS's supported-configurations list does not name it, and this repository has not validated it
-- NFSv3 access only to GCNV FlexCache Cache Volumes (NFSv4 not supported on GCNV FlexCache)
-- If GCNV is the desired data access point, use SnapMirror (External Replication) rather than FlexCache for NFSv4 requirements
+- Google Cloud NetApp Volumes ONTAP-mode volumes can be an Origin or a Cache; all other Google Cloud NetApp Volumes volumes can only be a Cache ([Google Cloud: create a FlexCache volume](https://cloud.google.com/netapp/volumes/docs/configure-and-use/volumes/cache-ontap-volumes/create-flexcache-volume))
+- FSx for ONTAP ↔ Google Cloud NetApp Volumes in either direction is not confirmed: AWS's supported-configurations list does not name it, and this repository has not validated it
+- NFSv3 access only to Google Cloud NetApp Volumes FlexCache Cache Volumes (NFSv4 not supported on Google Cloud NetApp Volumes FlexCache)
+- If Google Cloud NetApp Volumes is the desired data access point, use SnapMirror (External Replication) rather than FlexCache for NFSv4 requirements
 
 ### FCXC-006 Detail: RTT Recommendations
 
@@ -706,7 +706,7 @@ A FlexClone of the destination Snapshot is the alternative and differs in one pr
 | Cluster Peering Encryption | 9.6 | TLS 1.2, default enabled |
 | NFSv4.x on FlexCache | 9.10.1 | Both Origin and Cache |
 | FlexGroup as FlexCache Origin | 9.13.1 | With constraints |
-| GCNV External Replication | Source 9.11.1+ (est.) | GCNV manages destination version |
+| Google Cloud NetApp Volumes External Replication | Source 9.11.1+ (est.) | Google Cloud NetApp Volumes manages destination version |
 
 ---
 
@@ -727,7 +727,7 @@ A FlexClone of the destination Snapshot is the alternative and differs in one pr
 ### Pattern C: Multi-Cloud (FSx for ONTAP to GCP/Azure)
 
 - **Use case**: Access AWS-collected data from GCP or Azure workloads
-- **GCP options**: GCNV External Replication (SnapMirror), CVO on GCP. FlexCache to GCNV or CVO is not confirmed (FCXC-003, FCXC-005)
+- **GCP options**: Google Cloud NetApp Volumes External Replication (SnapMirror), CVO on GCP. FlexCache to Google Cloud NetApp Volumes or CVO is not confirmed (FCXC-003, FCXC-005)
 - **Azure options**: CVO on Azure (SnapMirror). ANF SnapMirror is not supported (XC-007). FlexCache to CVO or ANF is not confirmed (FCXC-003, FCXC-005)
 - **Constraints**: Cross-cloud VPN latency (20-100ms typical); write-around mode recommended
 
@@ -861,7 +861,7 @@ References:
 | # | Question | Finding ID | Priority | Resolution Path |
 |---|---------|:----------:|:--------:|----------------|
 | ~~1~~ | ~~Can Cache Volume have independent S3 AP attachment?~~ | FC-002 | ~~P2~~ | **Resolved**: not attachable. The Amazon FSx API refuses with `the volume is a FlexCache` (2026-07-24, ONTAP 9.18.1P3D1, us-west-2; re-confirmed 2026-09-13, ONTAP 9.18.1P5, ap-northeast-1). |
-| 2 | GCNV External Replication minimum source ONTAP version? | XC-006 | P2 | GCP docs or validation |
+| 2 | Google Cloud NetApp Volumes External Replication minimum source ONTAP version? | XC-006 | P2 | GCP docs or validation |
 | 3 | FlexGroup + S3 AP + FlexCache Origin stability? | FC-007 | P2 | Hands-on validation |
 | 4 | ANF alternative path (via CVO on Azure) practicality? | XC-007 | P3 | Architecture + cost eval |
 
@@ -923,6 +923,6 @@ Validated on FSx for ONTAP (ONTAP 9.17.1P7D1, 2nd Generation, Single-AZ, ap-nort
 - [NetApp Docs: FlexCache write-back](https://docs.netapp.com/us-en/ontap/flexcache-writeback/flexcache-write-back-architecture.html)
 - [NetApp Docs: SnapMirror SVM replication](https://docs.netapp.com/us-en/ontap/data-protection/snapmirror-svm-replication-concept.html)
 - [NetApp KB: SVM DR of S3 buckets](https://kb.netapp.com/on-prem/ontap/DP/SnapMirror-KBs/Is_SVM_Disaster_Recovery_(SVM_DR)_of_S3_buckets_supported%3F)
-- [GCP Docs: GCNV External Replication](https://cloud.google.com/netapp/volumes/docs/protect-data/replicate-ontap/overview)
-- [GCP Docs: GCNV FlexCache](https://docs.cloud.google.com/netapp/volumes/docs/configure-and-use/volumes/cache-ontap-volumes/overview)
+- [GCP Docs: Google Cloud NetApp Volumes External Replication](https://cloud.google.com/netapp/volumes/docs/protect-data/replicate-ontap/overview)
+- [GCP Docs: Google Cloud NetApp Volumes FlexCache](https://docs.cloud.google.com/netapp/volumes/docs/configure-and-use/volumes/cache-ontap-volumes/overview)
 - [Microsoft Docs: ANF Replication](https://learn.microsoft.com/en-us/azure/azure-netapp-files/replication)

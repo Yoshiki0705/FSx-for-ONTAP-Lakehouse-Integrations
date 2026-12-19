@@ -21,12 +21,12 @@ All 12 demo guides now include a validation status banner:
 | 03 | FlexCache on-premises | ⚠️ Procedure-level | `on-premises-test.sh` (template) |
 | 04 | FlexCache CVO GCP | ⚠️ Procedure-level | `cvo-gcp-test.sh` (template) |
 | 05 | FlexCache CVO Azure | ⚠️ Procedure-level | `cvo-azure-test.sh` (template) |
-| 06 | FlexCache GCNV | ⚠️ Procedure-level | `gcnv-test.sh` (template) |
+| 06 | FlexCache to Google Cloud NetApp Volumes | ⚠️ Procedure-level | `gcnv-test.sh` (template) |
 | 07 | SnapMirror cross-region | ✅ Validated (2026-07-22) | `cross-region-deploy.sh` + `cross-region-test.sh` |
 | 08 | SnapMirror on-premises | ⚠️ Procedure-level | `on-premises-test.sh` (template) |
 | 09 | SnapMirror CVO GCP | ⚠️ Procedure-level | `cvo-gcp-test.sh` (template) |
 | 10 | SnapMirror CVO Azure | ⚠️ Procedure-level | `cvo-azure-test.sh` (template) |
-| 11 | SnapMirror GCNV | ⚠️ Procedure-level | `gcnv-test.sh` (template) |
+| 11 | SnapMirror to Google Cloud NetApp Volumes | ⚠️ Procedure-level | `gcnv-test.sh` (template) |
 
 ## In Progress
 
@@ -49,7 +49,7 @@ All 12 demo guides now include a validation status banner:
 |:-:|------|-----------|--------|-------|
 | 7 | CVO on GCP validation (Guide 04/09) | GCP account + CVO license | `cvo-gcp-test.sh` | ~$20/test |
 | 8 | CVO on Azure validation (Guide 05/10) | Azure account + CVO license | `cvo-azure-test.sh` | ~$20/test |
-| 9 | GCNV validation (Guide 06/11) | GCNV access (GA) | `gcnv-test.sh` | Google Cloud |
+| 9 | Google Cloud NetApp Volumes validation (Guide 06/11) | Google Cloud NetApp Volumes access (GA) | `gcnv-test.sh` | Google Cloud |
 | 10 | On-premises validation (Guide 03/08) | Physical ONTAP or AFF-C190 | `on-premises-test.sh` | Lab access |
 | 11 | Windows EC2 SMB validation with screenshots | AD + Windows AMI | — | ~$5 |
 | 12 | ONTAP 9.18.1 upgrade → FC-002 validation (S3 AP on FlexCache Cache) | FSx for ONTAP 9.18.1 adoption | — | Future |
@@ -77,7 +77,7 @@ All 12 demo guides now include a validation status banner:
 | **Cross-region FlexCache E2E VALIDATED (Origin write → Cache read <3s)** | 2026-07-22 |
 | Cross-region teardown completed (FlexCache + peerings + FSx B deleted) | 2026-07-22 |
 | Validation Status banners added to all 12 demo guides (EN+JA) | 2026-07-22 |
-| Validation script templates created for all targets (on-prem, CVO GCP/Azure, GCNV) | 2026-07-22 |
+| Validation script templates created for all targets (on-prem, CVO GCP/Azure, Google Cloud NetApp Volumes) | 2026-07-22 |
 | **SnapMirror cross-region E2E VALIDATED (transfer + break + S3 AP re-attach in us-west-2)** | 2026-07-22 |
 | SM-VAL-008/009/010/011 findings documented in research.md | 2026-07-22 |
 | Safe teardown script (`cross-region-teardown.sh`) with SM-VAL-011 order | 2026-07-22 |

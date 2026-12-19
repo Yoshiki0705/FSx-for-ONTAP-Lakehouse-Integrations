@@ -33,7 +33,7 @@ FSx for ONTAP S3 Access Points enable S3 API data ingestion into ONTAP volumes. 
 | **S3 AP on a clone of the destination** | Same, and writable, but frozen at the cloned Snapshot. |
 | S3 AP volume → FlexCache Origin | Cache Volume provides NFS read access to data written via S3 AP. |
 | Cross-region SnapMirror | FSx for ONTAP to FSx for ONTAP (any region pair). |
-| Cross-cloud SnapMirror | FSx for ONTAP → CVO on GCP/Azure, on-premises ONTAP, GCNV. |
+| Cross-cloud SnapMirror | FSx for ONTAP → CVO on GCP/Azure, on-premises ONTAP, Google Cloud NetApp Volumes. |
 | FlexCache write-back | Remote sites can write via NFS/SMB on Cache; changes propagate to Origin. |
 | Encryption in-transit | Cluster Peering Encryption (TLS 1.2) enabled by default. |
 
@@ -43,7 +43,7 @@ FSx for ONTAP S3 Access Points enable S3 API data ingestion into ONTAP volumes. 
 |-----------|--------|
 | FlexCache write-back + S3 AP Origin writes | If S3 AP writes and Cache writes target the **same file**, Cache dirty data is overwritten. Design for non-overlapping file sets. |
 | S3 AP re-attach timing | Poll `DescribeVolumes` for a non-null `JunctionPath`, not for `VolumeType: RW` — the junction path is the gate. After a break the FSx API keeps reporting `DP` for ~60 s same-region and over 10 min cross-region, while attachment already works. Standing up a read path on a destination that was never broken took 2298 s for the junction path to propagate. |
-| GCNV FlexCache | Cache-only (not Origin). NFSv3 access only. |
+| Google Cloud NetApp Volumes FlexCache | Cache-only (not Origin). NFSv3 access only. |
 
 ### Does Not Work
 
@@ -87,7 +87,7 @@ FSx for ONTAP S3 Access Points enable S3 API data ingestion into ONTAP volumes. 
 | FSx for ONTAP | On-premises ONTAP | Yes | Yes | Direct Connect / VPN |
 | FSx for ONTAP | CVO on GCP | Yes | Yes | Cross-cloud VPN |
 | FSx for ONTAP | CVO on Azure | Yes | Yes | Cross-cloud VPN |
-| FSx for ONTAP | GCNV | Yes | Cache only | External Replication |
+| FSx for ONTAP | Google Cloud NetApp Volumes | Yes | Cache only | External Replication |
 | FSx for ONTAP | ANF | — | — | Not supported directly |
 
 ---
