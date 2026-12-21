@@ -229,5 +229,6 @@ NetApp 公式ドキュメント「[Supported and unsupported features for FlexCa
 - [FlexCache / SnapMirror 利用時の追加考慮事項](../../docs/ja/s3ap-flexcache-snapmirror-considerations.md)
 - [FSx for ONTAP S3 AP ネットワーキング](../../docs/ja/fsx-ontap-s3ap-networking.md)
 - [調査ドキュメント（日本語）](docs/ja/research.md)
+- [Azure NetApp Files の 3 つの入口と FSx for ONTAP の対応する機能（別リポジトリ、日本語）](https://github.com/Yoshiki0705/FSx-for-ONTAP-Adoption-Playbook/blob/26f9b6e57507eb35887b177683481f6bceda689e/docs/ja/domains/data-utilization/notes/azure-netapp-files-entrances-and-fsx-ontap-equivalents.md)
 - [検証計画](docs/ja/validation-plan.md)
 - [Spec 定義](../../.kiro/specs/s3ap-snapmirror-flexcache-multicloud/)
