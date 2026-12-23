@@ -111,6 +111,25 @@ Before production deployment in regulated environments, complete the following g
 5. **Operations readiness review** — Runbooks, alerting, DR procedure, cost model validated
 6. **Deletion / retention SLA approval** — Snapshot expiration, metadata retention, audit evidence retention aligned with policy
 
+## Approval Evidence Record
+
+The approval gates above produce a decision. This template records one access approval so the decision can be found later. It is a governance record format, not a legal or compliance judgment. The field names are a starting point; this repository has no code that reads or validates the record, so adapt it to your organization's approval process.
+
+```yaml
+approval_id: <unique-id>
+data_owner: <role or group>
+security_owner: <role or group>
+platform_owner: <role or group>
+allowed_metadata_columns: [<columns>]
+allowed_raw_file_prefixes: [<prefixes>]
+allowed_operations: <metadata query only | raw file read | anonymized export>
+review_date: <YYYY-MM-DD>
+expiration_date: <YYYY-MM-DD>
+evidence_location: verification-evidence/<path>
+```
+
+Record roles or groups, not personal names, if the record is stored in a public repository. Keep the record for longer than the data it covers (see "Deletion and Retention").
+
 ## Evidence Mapping
 
 For audit and compliance reporting, map evidence to the following categories:
