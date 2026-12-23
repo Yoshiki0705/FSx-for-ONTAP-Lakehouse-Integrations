@@ -382,6 +382,7 @@ Databricks は [FILE 型](https://www.databricks.com/blog/introducing-file-type-
 | ガイド | 説明 |
 |---|---|
 | [Analytics & AI デモガイド](ai-demo-guide.md) | 分析 & AI 機能、現在のステータス、動作するデモ、ブロックされたパス |
+| [ガバナンスと AI 準備の補足](governance-and-readiness-notes.md) | アクセス経路ごとのガバナンス、ML の境界、準備と ONTAP 堅牢化のチェックリスト、PoC の質問 |
 | [OpenSharing & Volume Sharing ガイド](delta-sharing-volume-guide.md) | OpenSharing で FSx ベースの構造化/非構造化データを Databricks に共有する方法 — 3パターン（メタデータテーブル、AI処理済み、Raw ファイル） |
 | [ガバナンス: タグとデータ保護 (ABAC)](ai-demo-guide.md#ガバナンスタグとデータ保護-abac) | UC ABAC、Governed Tags、カラムマスク、Row Filter — 現在の制限 |
 | [ガバナンス: ファイルレベルアクセス制御](ai-demo-guide.md#ファイルレベルのアクセス制御-ontap-ネイティブレイヤー) | ONTAP デュアルレイヤー認可、FPolicy、チームごとの S3 AP 分離（補償コントロール） |
