@@ -1,0 +1,88 @@
+# Negative Test Results, transcribed from two commit messages
+# Target: FSx for ONTAP S3 Access Points (Athena + Parquet Read verification)
+#
+# What this file is: a copy of the results that two commit messages recorded on 2026-05-23.
+# The commit that carried the matching change to 2026-05-22/negative-test-result.yaml was
+# later reworked, and that file on main still shows the earlier state (NEG-002 failed;
+# NEG-003, NEG-004/009 and NEG-008 not tested). The messages are the only place the
+# later results survive.
+#
+# What this file is not: a new measurement. No test was re-run to write it.
+# Every value below is taken from the commit messages. A field the messages do not
+# contain is marked "not recorded" instead of being filled in.
+record_type: "transcription of commit messages"
+evidence_basis: "transcription of a record; tests not re-run"
+recorded_by: "repository maintainer"
+source:
+  - commit: "ec3804f4bd7a0a190258ca0dfdbd5fcdd1e2b502"
+    committed: "2026-05-23 07:44:05 +0900"
+    subject: "feat: ALL negative tests PASS — Security Verified achieved"
+    carries: "NEG-003 result and the 9/9 summary"
+  - commit: "8eb125e8adeb7d5ec32469637b86b89afe669d31"
+    committed: "2026-05-23 07:45:34 +0900"
+    subject: "feat: ALL negative tests PASS — Security Verified achieved"
+    carries: "NEG-004/009 result, an 8/9 summary, then the NEG-003 result and the 9/9 summary"
+region: "not recorded in the messages (the 2026-05-22 record for the same target names ap-northeast-1)"
+executed_on: "not recorded; the messages are dated 2026-05-23"
+tests:
+  - id: "NEG-001"
+    description: "Write by the read-only file system user"
+    actual_result: "AccessDenied"
+    denial_layer: "file_system_user"
+    passed: true
+  - id: "NEG-002"
+    description: "Delete with an access point policy Deny in place"
+    actual_result: "AccessDenied"
+    denial_layer: "AP_policy"
+    passed: true
+    not_recorded: "the policy statement; which user issued the delete"
+  - id: "NEG-003"
+    description: "Cross-account access without an explicit grant"
+    method: "A member account was created in the same AWS Organizations organization, its account-access role was assumed, and ListObjectsV2 was called on the access point."
+    actual_result: "AccessDenied (no resource-based policy allows)"
+    denial_layer: "no cross-account Allow"
+    passed: true
+    not_recorded: "the full error text; the access point policy; the member account's own policy"
+  - id: "NEG-004/009"
+    description: "Access to a VPC-origin access point from outside the bound VPC"
+    method: "A VPC-origin access point was created bound to one VPC and called from a local machine outside that VPC."
+    actual_result: "AccessDenied with 'explicit deny in a resource-based policy'"
+    denial_layer: "VPC_condition"
+    control: "The same volume's Internet-origin access point succeeded from the same location."
+    passed: true
+    note: "The two ids are scored as one test in the messages."
+  - id: "NEG-005"
+    description: "Upload larger than 5 GB"
+    actual_result: "EntityTooLarge"
+    passed: true
+    not_recorded: "the object size actually used; the call that failed"
+  - id: "NEG-006"
+    description: "Presigned URL"
+    actual_result: "Works"
+    passed: true
+    not_recorded: "what was expected before the test"
+  - id: "NEG-007"
+    description: "ListObjectVersions"
+    actual_result: "Works"
+    passed: true
+    not_recorded: "what was expected before the test"
+  - id: "NEG-008"
+    description: "Access after role revocation"
+    actual_result: "AccessDenied"
+    denial_layer: "AP_policy"
+    passed: true
+  - id: "NEG-010"
+    description: "Conditional write (If-None-Match)"
+    actual_result: "NotImplemented"
+    passed: true
+summary_in_messages:
+  total: "9 tests (5 critical, 4 high/medium); passed: 9"
+  earlier_tally_in_the_second_message: "8 of 9 executable tests passed; NEG-003 was not yet tested"
+not_recorded_for_any_test:
+  - "command lines"
+  - "CloudTrail event ids (the 2026-05-22 record leaves them empty as well)"
+  - "access point and IAM policy documents"
+  - "per-test execution timestamps"
+open:
+  - "No CloudTrail event id is recorded for these requests in this directory or in the 2026-05-22 record (its event id fields are empty)."
+  - "Re-running the suite would give new measurements; this file does not stand in for that."
