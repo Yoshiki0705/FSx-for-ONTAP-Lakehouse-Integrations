@@ -306,6 +306,7 @@ graph LR
 | FSx for ONTAP データを Athena で分析したい | [互換性マトリクス](./compatibility-matrix.md) | [Networking](./fsx-ontap-s3ap-networking.md) |
 | FSx for ONTAP データを Snowflake で分析したい | [互換性マトリクス](./compatibility-matrix.md) | [UC 接続総合ガイド](./fsx-ontap-to-databricks-unity-catalog-guide.md)（Snowflake セクション） |
 | リアルタイムでデータを取り込みたい | [Kafka-ClickHouse-UC](./kafka-clickhouse-unity-catalog-connectivity.md) | [Event-driven Architecture](./event-driven-architecture.md) |
+| S3 Tables の Iceberg テーブルに 1 回の API 呼び出しで行を書きたい | [S3 Tables PutRows](./s3-tables-putrows.md) | [Iceberg Metadata Catalog](./iceberg-metadata-catalog.md) |
 | 非構造化データ（画像/PDF）を AI で活用したい | [Iceberg Metadata Catalog](./iceberg-metadata-catalog.md) | [Unstructured Data Access](./unstructured-data-access.md) |
 | Databricks FILE 型を評価する / オブジェクトメタデータをテーブルに紐づけたい | [Databricks FILE 型評価](./databricks-file-type-evaluation.md) | [S3 Annotations 評価](./s3-annotations-governance-evaluation.md) |
 | セキュリティ/コンプライアンスを確認したい | [Governance and Compliance](./governance-and-compliance.md) | [互換性マトリクス](./compatibility-matrix.md)（OT/IT セキュリティ） |

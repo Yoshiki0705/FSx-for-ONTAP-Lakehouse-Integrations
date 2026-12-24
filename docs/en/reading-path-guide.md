@@ -306,6 +306,7 @@ graph LR
 | Analyze FSx for ONTAP data in Athena | [Compatibility Matrix](./compatibility-matrix.md) | [Networking](./fsx-ontap-s3ap-networking.md) |
 | Analyze FSx for ONTAP data in Snowflake | [Compatibility Matrix](./compatibility-matrix.md) | [UC Connection Guide](./fsx-ontap-to-databricks-unity-catalog-guide.md) (Snowflake section) |
 | Ingest data in real-time | [Kafka-ClickHouse-UC](./kafka-clickhouse-unity-catalog-connectivity.md) | [Event-driven Architecture](./event-driven-architecture.md) |
+| Write rows into an S3 Tables Iceberg table with one API call | [S3 Tables PutRows](./s3-tables-putrows.md) | [Iceberg Metadata Catalog](./iceberg-metadata-catalog.md) |
 | Use unstructured data (images/PDFs) with AI | [Iceberg Metadata Catalog](./iceberg-metadata-catalog.md) | [Unstructured Data Access](./unstructured-data-access.md) |
 | Evaluate Databricks FILE type / link object metadata to a table | [Databricks FILE type Evaluation](./databricks-file-type-evaluation.md) | [S3 Annotations Evaluation](./s3-annotations-governance-evaluation.md) |
 | Verify security/compliance | [Governance and Compliance](./governance-and-compliance.md) | [Compatibility Matrix](./compatibility-matrix.md) (OT/IT security) |
