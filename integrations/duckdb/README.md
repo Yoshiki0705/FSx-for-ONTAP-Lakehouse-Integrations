@@ -60,6 +60,27 @@ Verified locally with DuckDB 1.4.4 + httpfs on FSx for ONTAP S3 AP (internet-ori
 - Write-back: COPY TO Parquet in 304ms
 - Lambda deployment: Ready (template.yaml + handler.py complete)
 
+## DuckDB on AWS after re:Invent 2026
+Announced on 2026-12-01 ([DuckDB blog](https://duckdb.org/2026/12/01/duckdb-scales.html), [AWS post](https://dev.to/aws/duckdb-meet-amazon-athena-2lj4)). Amazon Athena powered by DuckDB and the Athena and Redshift extensions for DuckDB are in Preview; general availability is planned for 2027. Native DuckDB in Amazon EMR and Amazon Redshift is announced as coming soon.
+
+One run on 2026-12-24 in `ap-northeast-1` (one 144 KB Parquet file, a disposable volume and an internet-origin access point; DuckDB 2.0.1) gave these results ([evidence](../../verification-pack/athena-duckdb/evidence/2026-12-24/evidence-record.yaml)):
+
+| Route | What ran against the FSx for ONTAP S3 Access Point | Result |
+|---|---|---|
+| DuckDB 2.0.1, `httpfs`, local | `read_parquet`, `glob`, `COPY ... TO` | Same rows as an ordinary S3 bucket |
+| Athena DuckDB engine | `SELECT` on a Glue table, `CREATE TABLE AS`, `INSERT INTO`, `COPY ... TO`, Iceberg `CREATE`/`INSERT`/`UPDATE`/`DELETE` | Succeeded; Athena engine version 3 read the written data |
+| DuckDB 2.0.1 + Athena extension | `ATTACH` a DuckDB workgroup, `SELECT`, `ATHENA_QUERY()`, `INSERT INTO` | Succeeded |
+
+How to choose between the routes:
+
+| If you want | Use | Constraint |
+|---|---|---|
+| No infrastructure, pay per query, a Glue table over the access point | Athena DuckDB engine | Preview. Billed per DPU-hour (price list entry for Tokyo on 2026-12-24: 0.35 USD) instead of 5 USD per TB scanned. Delta Lake, Hudi, ORC, partition projection and Lake Formation-managed locations are not readable (AWS documentation) |
+| DuckDB SQL from a notebook or laptop, with the work done in Athena | DuckDB + Athena extension | Needs a DuckDB workgroup. A direct join of an Athena table with a local file reads the whole table first |
+| A function that runs where the data is read | DuckDB in Lambda (this integration) | The layer in this directory is still pinned to DuckDB 1.1.3. A DuckDB 2.0.1 wheel for Python 3.12 on arm64 exists on PyPI; it has not been run in Lambda here |
+
+Not tried in this run: DuckDB Scales (available in Athena only, Preview), the Redshift extension, and VPC-origin access points with the DuckDB engine.
+
 ## Quick Start
 
 ```bash
