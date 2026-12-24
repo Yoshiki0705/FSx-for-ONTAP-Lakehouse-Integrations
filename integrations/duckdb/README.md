@@ -50,7 +50,7 @@ Lambda (arm64, Python 3.12)          Local / EC2
 - **Lambda deployment**: Serverless, pay-per-invocation, arm64 Graviton
 - **Parquet pushdown**: Predicate and projection pushdown for minimal data transfer
 - **Write-back**: COPY results to FSx for ONTAP as Parquet/CSV
-- **Sub-second queries**: Warm Lambda queries in 200-500ms
+- **Sub-second queries**: Warm Lambda queries on a 10K-row Parquet file took 50-168 ms (1024 MB, 2026-12-24 run)
 
 ## Status: ✅ Functional Verified (2026-05-23)
 
@@ -58,7 +58,36 @@ Verified locally with DuckDB 1.4.4 + httpfs on FSx for ONTAP S3 AP (internet-ori
 - Read: 10K rows in 628ms, 5M rows in 779ms
 - Aggregation: GROUP BY in 1.2s, Window function in 1.0s
 - Write-back: COPY TO Parquet in 304ms
-- Lambda deployment: Ready (template.yaml + handler.py complete)
+- Lambda deployment: verified with DuckDB 2.0.1 on 2026-12-24 (see [Lambda Verification](#lambda-verification-duckdb-201))
+
+## Lambda Verification (DuckDB 2.0.1)
+
+Run on 2026-12-24 in ap-northeast-1: Lambda (python3.12, arm64, 1024 MB, **outside the VPC**) with a DuckDB 2.0.1 layer, reading and writing a disposable volume through an internet-origin access point (FSx for ONTAP S3 Access Points, UNIX user `root`). The unchanged `lambda/handler.py` was used. The same query ran against an ordinary S3 bucket as a control. The data was one Snappy Parquet file (10,000 rows, 144,340 bytes). All times are single runs on that file, not production-scale numbers.
+
+| Item | Result |
+|---|---|
+| `SELECT version()` inside Lambda | `v2.0.1` |
+| GROUP BY aggregation (`COUNT`, `SUM` per region, `flag = true`) | Same three rows as the reference computed from the source data, on both the access point and the control bucket |
+| Cold start, S3 Access Points (3 runs) | Duration 1,523 / 1,530 / 1,647 ms, of which connection setup including `INSTALL httpfs` took 1,172-1,256 ms; Init Duration 389-477 ms |
+| Cold start, control bucket (2 runs) | Duration 1,339 / 1,273 ms; connection setup 1,158-1,215 ms |
+| Warm query, S3 Access Points (3 runs) | 168, 51, 50 ms |
+| Warm query, control bucket (3 runs) | 53, 18, 16 ms |
+| Write-back `COPY ... TO 's3://<alias>/out/flagged.parquet'` (5,000 rows) | 113 ms; read back 5,000 rows, `SUM(amount)` 2,495,000, 56,624-byte object |
+| Max Memory Used (1024 MB configured) | 185 MB |
+| `INSTALL httpfs` at runtime | Worked. `duckdb_extensions()` shows `/tmp/.duckdb/extensions/v2.0.1/linux_arm64/httpfs.duckdb_extension`. The extension is downloaded on every cold start, so the function needs outbound internet access |
+
+**Layer.** `lambda/build_layer.sh` now defaults to DuckDB 2.0.1. Without Docker it downloads the prebuilt `manylinux_2_28_aarch64` cp312 wheel (22 MB) and unzips it into `python/`; this path was run. The Docker path was not run in this verification.
+
+**DuckDB 1.1.3 (previous default).** With the 1.1.3 aarch64 wheel as the layer, `INSTALL httpfs` returned HTTP 404 for `v1.1.3/linux_arm64_gcc4/httpfs.duckdb_extension.gz` in 2 of 2 invocations, so no query ran. The 2026-05-23 Lambda record shows a 1.1.3 layer working then. The cause of the difference was not investigated. <!-- spoke-checked: aws-service (the sibling repositories hold nothing on DuckDB httpfs; this concerns the DuckDB extension repository, not an AWS service) -->
+
+**Not tested.**
+
+- Lambda attached to a VPC (with a NAT Gateway, or with a VPC-scoped access point). `template.yaml` still deploys into a VPC and was not deployed in this run.
+- Bundling the httpfs extension in the layer to avoid the runtime download.
+- Files larger than 144 KB, concurrency, and CloudTrail data events.
+- The Docker build path of `build_layer.sh`.
+
+Evidence: [`verification-pack/duckdb-local/evidence/2026-12-24/evidence-record.yaml`](../../verification-pack/duckdb-local/evidence/2026-12-24/evidence-record.yaml)
 
 ## Quick Start
 

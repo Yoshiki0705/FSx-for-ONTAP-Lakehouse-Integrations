@@ -5,17 +5,20 @@ set -euo pipefail
 # DuckDB Lambda Layer Builder
 # =============================================================================
 # Builds a Lambda Layer containing DuckDB + httpfs extension for Python 3.12
-# on arm64 (Graviton). Uses Docker to ensure correct architecture.
+# on arm64 (Graviton). Uses Docker when its daemon is running; otherwise downloads the
+# prebuilt manylinux aarch64 wheel (no Docker needed; this is the path run on 2026-12-24).
+# The httpfs extension is NOT bundled: the handler runs INSTALL httpfs at cold start,
+# so the function needs outbound internet access (see README).
 #
 # Output: layer.zip (ready to upload to S3 and deploy)
 #
 # Usage:
-#   ./build_layer.sh [--output-dir ./dist] [--duckdb-version 1.1.3]
+#   ./build_layer.sh [--output-dir ./dist] [--duckdb-version 2.0.1]
 # =============================================================================
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 OUTPUT_DIR="${SCRIPT_DIR}/../dist"
-DUCKDB_VERSION="1.1.3"
+DUCKDB_VERSION="2.0.1"
 LAYER_NAME="duckdb-layer"
 
 while [[ $# -gt 0 ]]; do
@@ -35,8 +38,8 @@ echo "DuckDB version: ${DUCKDB_VERSION}"
 echo "Output:         ${OUTPUT_DIR}/${LAYER_NAME}.zip"
 echo ""
 
-# Check if Docker is available
-if command -v docker &>/dev/null; then
+# Check if Docker is available and its daemon is running
+if command -v docker &>/dev/null && docker info &>/dev/null; then
   echo "🐳 Building with Docker (arm64 compatible)..."
 
   docker run --rm \
@@ -52,20 +55,16 @@ if command -v docker &>/dev/null; then
   echo "✅ Layer built: ${OUTPUT_DIR}/${LAYER_NAME}.zip"
 
 else
-  echo "⚠️  Docker not found. Building natively (may not be arm64 compatible)..."
-  echo "   For production, use Docker to ensure arm64 compatibility."
+  echo "ℹ  Docker not available. Downloading the prebuilt aarch64 wheel (cp312, manylinux)..."
   echo ""
-
   BUILD_DIR=$(mktemp -d)
-  PYTHON_DIR="${BUILD_DIR}/python/lib/python3.12/site-packages"
-  mkdir -p "${PYTHON_DIR}"
-
-  pip3 install "duckdb==${DUCKDB_VERSION}" --target "${PYTHON_DIR}" --quiet
-
-  cd "${BUILD_DIR}"
-  zip -r "${OUTPUT_DIR}/${LAYER_NAME}.zip" python/ -x "*.pyc" -x "*/__pycache__/*"
+  mkdir -p "${BUILD_DIR}/python" "${BUILD_DIR}/wheel"
+  pip3 download "duckdb==${DUCKDB_VERSION}" \
+    --platform manylinux_2_28_aarch64 --python-version 3.12 \
+    --only-binary=:all: --no-deps -d "${BUILD_DIR}/wheel" --quiet
+  unzip -q "${BUILD_DIR}"/wheel/duckdb-*.whl -d "${BUILD_DIR}/python"
+  (cd "${BUILD_DIR}" && zip -qr "${OUTPUT_DIR}/${LAYER_NAME}.zip" python/ -x "*.pyc" -x "*/__pycache__/*")
   rm -rf "${BUILD_DIR}"
-
   echo "✅ Layer built: ${OUTPUT_DIR}/${LAYER_NAME}.zip"
 fi
 
