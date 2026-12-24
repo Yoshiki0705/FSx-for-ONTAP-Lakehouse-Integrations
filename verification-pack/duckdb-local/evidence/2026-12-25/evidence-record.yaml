@@ -1,0 +1,176 @@
+# Verification Evidence Record
+# Hardened DuckDB 2.0.1 Lambda template and handler, and a DuckDB-engine Athena workgroup, on an Amazon FSx for NetApp ONTAP S3 Access Point
+# Run on a disposable volume and access point; existing resources were left untouched.
+test_id: "DUCKDB-LAMBDA-003"
+date_tested: "2026-12-25"
+tester: ""  # role: Storage/Analytics verification (public-output: no personal name)
+
+# Infrastructure (resource IDs masked per this pack's convention)
+region: "ap-northeast-1"
+fsxn_file_system_id: "fs-0EXAMPLE1111aaaaa"   # existing file system, reused
+fsxn_deployment_type: "not retrieved in this run"
+fsxn_throughput_capacity_mbps: "not retrieved in this run"
+ontap_version: "not retrieved in this run"    # the Amazon FSx API does not return it
+svm_id: "svm-0EXAMPLE5555eeeee"               # existing SVM, reused
+svm_ad_joined: "not retrieved in this run"
+volume_id: "fsvol-0EXAMPLE6666fffff"          # DISPOSABLE volume, created and deleted this run
+volume_name: "dd26h2_vol"
+volume_junction_path: "/dd26h2"
+volume_size_mb: 1024
+volume_security_style: "UNIX"                 # set at creation
+volume_tiering_policy: "NONE"                 # set at creation
+
+# Access Point Configuration
+ap_name: "dd26h2-ap"                          # DISPOSABLE AP, created and deleted this run
+ap_alias: "dd26h2-ap-EXAMPLEaliassuffix-ext-s3alias"
+ap_network_origin: "INTERNET"
+ap_file_system_user_type: "UNIX"
+ap_file_system_user_name: "root"
+
+# Changed code under test (integrations/duckdb)
+code_under_test:
+  handler: "lambda/handler.py: credential_chain secret (recreated after 300 s), threads and memory_limit from function memory, bundled-extension LOAD with INSTALL fallback"
+  layer_builder: "lambda/build_layer.sh --bundle-extensions, Docker path (public.ecr.aws/lambda/python:3.12-arm64)"
+  template: "template.yaml: read-only policy, EnableWriteBack, DeployInVpc, layer artifact parameters, 3 alarms, ReservedConcurrentExecutions"
+  workgroup_template: "athena-workgroup.yaml"
+  unit_tests: "integrations/duckdb/tests/test_handler_settings.py, 17 passed (pytest, DuckDB 2.0.1, offline)"
+
+# Lambda configuration (stack, function, layer, role and log group were deleted at teardown)
+lambda:
+  runtime: "python3.12"
+  architecture: "arm64"
+  memory_mb: 1024                             # 3008 for two additional cold starts
+  timeout_s: 120
+  vpc_attached: false                         # DeployInVpc=false; internet-origin access point
+  stack_parameters: "EnableWriteBack=false, then true; ReservedConcurrentExecutions=-1, then 1; DeployInVpc=false"
+  layer:
+    duckdb: "2.0.1 (cp312, manylinux aarch64, installed by pip in the Docker image)"
+    extensions: "httpfs and aws for v2.0.1 / linux_arm64, decompressed under duckdb_extensions/v2.0.1/linux_arm64/"
+    zip_size: "50 MB (158 MB unzipped)"
+    zip_sha256: "b01d2e8b4babb418bc45ec8b65d0a22bb7918105dad8e402cde3299b6990f727"
+    extension_download_gz_sha256:
+      httpfs: "8ec5abca653685519743ebb6bc480b693b14860c49bf1bca9603108ae837aadd"
+      aws: "e6b8a90f686cef4754a3defa17f4023bcc33d90873f08a5a3c83a868805dd945"
+    extension_file_sha256:
+      httpfs: "d8bb1c0ecb28ca10c6be7d293f1518875bd1f0054beda8b5ffdde3b4436cbac3"
+      aws: "ec91643ff831c66a18f7e77166b770a9bf42126c3f6ca8014adb38933d4f1ef5"
+    extension_url_pattern: "https://extensions.duckdb.org/v<version>/<platform>/<name>.duckdb_extension.gz (HTTP 200 for v2.0.1/linux_arm64)"
+  duckdb_settings_observed: "1024 MB: threads 1, memory_limit 585.5 MiB; 3008 MB: threads 2, memory_limit 1.6 GiB; temp_directory /tmp/duckdb_tmp"
+
+# Test dataset (generated this run, same generator as 2026-12-24)
+dataset_format: "Parquet"
+dataset_compression: "Snappy"
+file_count: 1
+total_dataset_size_bytes: 144340
+row_count: 10000
+columns: ["id", "event_time", "category", "region", "amount", "count", "flag"]
+dataset_sha256: "860ee43374607e1f393e2febc61981797051088d9248007a286b7ffcff6691ad"
+
+# Functional test results
+functional_tests:
+  - test: "SELECT version() in Lambda"
+    result: "PASS"
+    details: "v2.0.1"
+  - test: "Extensions load from the layer, no download"
+    result: "PASS"
+    details: "duckdb_extensions() install_path /opt/duckdb_extensions/v2.0.1/linux_arm64/{httpfs,aws}.duckdb_extension; glob of /tmp/.duckdb/extensions/** returned 0 files"
+  - test: "S3 secret is the credential_chain secret"
+    result: "PASS"
+    details: "which_secret() for the access point path returned the fsxn_s3 secret"
+  - test: "read_parquet GROUP BY over the access point alias"
+    result: "PASS"
+    details: "Same three rows as the reference computed from the source data"
+  - test: "glob('s3://<alias>/data/*') with the read-only policy"
+    result: "PASS"
+    details: "1 object listed; no GetBucketLocation in the policy"
+  - test: "COPY ... TO the access point with EnableWriteBack=false"
+    result: "PASS (denied as expected)"
+    details: "HTTP 403 AccessDenied, not authorized to perform s3:PutObject; no object written"
+  - test: "COPY ... TO the access point after the stack update to EnableWriteBack=true"
+    result: "PASS"
+    details: "5,000 rows written in 289 ms; read back 5,000 rows, SUM(amount) 2495000.0; object 56,624 bytes"
+  - test: "Secret recreation with DUCKDB_SECRET_REFRESH_SECONDS=5"
+    result: "PASS"
+    details: "secret_refreshed true (cold start), false, true (after a 7 s pause), false"
+  - test: "Stack update with ReservedConcurrentExecutions=1"
+    result: "PASS"
+    details: "get-function-concurrency returned 1"
+  - test: "Function alarms exist"
+    result: "PASS"
+    details: "errors, throttles and duration-p95 alarms present, state OK; none driven into ALARM"
+  - test: "athena-workgroup.yaml deployed as its own stack"
+    result: "PASS"
+    details: "EngineVersion DuckDB (effective DuckDB), EnforceWorkGroupConfiguration true, athena-execution-properties min-dpu-count 1 and max-dpu-count 4 returned by get-work-group"
+  - test: "One query on the DuckDB workgroup"
+    result: "PASS"
+    details: "SELECT version(), 42 succeeded; version() returned v2.0-cyanoptera; TotalExecutionTimeInMillis 383; DpuCount 1.0; DpuConsumedInMillis not in the response"
+  - test: "Failed-query alarm on the workgroup"
+    result: "PASS"
+    details: "one failing query (unknown table); alarm went from INSUFFICIENT_DATA to ALARM; slow-query alarm stayed OK"
+  - test: "Workgroup metrics in CloudWatch"
+    result: "recorded"
+    details: "TotalExecutionTime, EngineExecutionTime, QueryPlanningTime, QueryQueueTime, ProcessedBytes and others listed for dimensions WorkGroup, QueryState, QueryType (SUCCEEDED) and WorkGroup, QueryState (FAILED); DPUConsumed listed with no data point; no DPUCount listed"
+query_results:
+  group_by:
+    query: "SELECT region, COUNT(*) AS cnt, ROUND(SUM(amount),2) AS total FROM read_parquet('s3://<alias>/data/data.parquet') WHERE flag = true GROUP BY region ORDER BY region"
+    result:
+      - { region: "ap-northeast-1", cnt: 1667, total: 831666.0 }
+      - { region: "eu-west-1",      cnt: 1666, total: 831334.0 }
+      - { region: "us-east-1",      cnt: 1667, total: 832000.0 }
+    reference:
+      - { region: "ap-northeast-1", cnt: 1667, total: 831666.0 }
+      - { region: "eu-west-1",      cnt: 1666, total: 831334.0 }
+      - { region: "us-east-1",      cnt: 1667, total: 832000.0 }
+    matches_source: true
+
+# Timings (single invocations; small, cache-resident file; not production-scale)
+benchmark:
+  cold_start_1024mb_final_handler:
+    runs: 3
+    duration_ms: [2567.76, 2864.66, 2934.15]
+    init_duration_ms: [362.62, 481.30, 480.13]
+    connection_setup_ms: [2372.14, 2488.31, 2594.03]   # handler init_time_ms
+    load_httpfs_ms: [572.4, 572.0, 501.3]
+    load_aws_ms: [1383.5, 1441.8, 1642.5]
+    query_ms: [177.89, 358.45, 323.96]
+  cold_start_1024mb_previous_handler_build:
+    runs: 3
+    duration_ms: [2611.60, 2579.66, 2772.00]          # same code except the secret_refreshed field
+    load_httpfs_ms: [479.9, 479.0, 565.9]
+    load_aws_ms: [1377.1, 1346.7, 1448.8]
+  cold_start_3008mb_previous_handler_build:
+    runs: 2
+    duration_ms: [1331.35, 1460.72]
+    load_httpfs_ms: [248.2, 177.5]
+    load_aws_ms: [681.8, 676.5]
+  warm_duration_ms_1024mb: [48.23, 42.43, 50.27, 48.41, 44.41, 41.68]
+  warm_query_ms_1024mb: [45.78, 40.17, 47.64, 44.46, 41.89, 39.22]
+  write_back_copy_ms: 289.39                           # warm, 5,000 rows
+  max_memory_used_mb_1024mb: [225, 227, 227, 231, 234, 234, 225, 227, 227]   # REPORT lines of the final-handler runs
+  previous_run_2026_12_24:
+    cold_start_duration_ms: [1523.24, 1530.15, 1646.65]
+    warm_query_ms: [167.81, 50.86, 49.80]
+    max_memory_used_mb: 185
+  notes: "Bundling the extensions removed the download but the cold start Duration at 1024 MB was longer than the 2026-12-24 run with INSTALL httpfs, because LOAD of the 66 MB aws extension took about 1.4 s; load time fell with more memory. The 2026-12-24 run loaded httpfs only."
+
+# Verification level
+current_level: "Functional Verified"
+scope: "Changed DuckDB 2.0.1 Lambda handler, layer builder and template (outside the VPC), and the DuckDB-engine workgroup template, on one small Parquet file through an internet-origin access point"
+out_of_scope:
+  - "DeployInVpc=true and a VPC-scoped access point (reason: time and budget; needs a NAT gateway or an interface endpoint)"
+  - "Files larger than 144 KB, concurrency, spill to /tmp/duckdb_tmp (reason: time and budget)"
+  - "Function alarms entering ALARM (reason: time)"
+  - "Credential expiry after hours in a long-lived execution environment (reason: time)"
+  - "lock_configuration and the other settings in DuckDB 'Securing extensions' (reason: time)"
+  - "A layer with httpfs only (no aws extension) and static keys (reason: time)"
+  - "deploy.sh as a script (the same steps were run by hand) and the notebooks against data (reason: time)"
+known_limitations:
+  - "A query that fails inside DuckDB is returned as statusCode 500 in the response body, so it does not raise the Lambda Errors alarm."
+  - "The DuckDB-engine workgroup returned DpuCount 1.0 but no DpuConsumedInMillis and published no DPUCount data point in this run, so its alarms use TotalExecutionTime."
+  - "Timings are single invocations on a 144 KB file."
+
+# Teardown (this run created only disposable resources; existing resources untouched)
+teardown:
+  disposable_created: ["CloudFormation stacks for the function and for the workgroup", "Lambda function, layer version, IAM role, log group, 3 function alarms", "Athena workgroup with 2 alarms", "artifact S3 bucket with the layer, the function code and one query result", "dd26h2_vol volume", "dd26h2-ap access point"]
+  teardown_order: ["workgroup stack", "function stack", "objects in the access point and the artifact bucket", "artifact bucket", "access point (Amazon FSx detach-and-delete API)", "volume (SkipFinalBackup)"]
+  result: "Name lists of volumes, access points, buckets, stacks, Lambda functions, IAM roles, log groups, Athena workgroups and CloudWatch alarms taken before and after the run differ only by resources created by a separate, concurrent verification run (one volume and one access point); no layer version of the function remained"

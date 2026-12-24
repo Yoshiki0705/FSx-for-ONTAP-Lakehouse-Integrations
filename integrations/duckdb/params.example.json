@@ -1,12 +1,16 @@
 {
-  "VpcId": "vpc-0XXXXXXXXXXXXXXXXX",
-  "SubnetIds": ["subnet-0XXXXXXXXXXXXXXXXX", "subnet-0YYYYYYYYYYYYYYYYY"],
-  "SecurityGroupId": "sg-0XXXXXXXXXXXXXXXXX",
+  "ResourcePrefix": "fsxn-duckdb",
+  "DeployInVpc": "false",
+  "SubnetIds": [],
+  "SecurityGroupId": "",
   "S3AccessPointName": "fsxn-duckdb-ap",
   "S3AccessPointAlias": "fsxn-duckdb-ap-XXXXXXXXXXXX-ext-s3alias",
+  "EnableWriteBack": "false",
   "FileSystemId": "fs-0EXAMPLE1111aaaaa",
   "LambdaMemorySize": 1024,
   "LambdaTimeout": 300,
+  "ReservedConcurrentExecutions": -1,
+  "AlarmTopicArn": "",
   "Region": "ap-northeast-1",
   "Environment": "dev"
 }

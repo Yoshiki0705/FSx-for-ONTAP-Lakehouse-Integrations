@@ -1,0 +1,129 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >
+  Athena workgroup on the DuckDB engine for data on FSx for ONTAP S3 Access Points.
+  The engine is pinned, the workgroup settings override client settings, and the DPU range
+  of one query is bounded. The DuckDB engine is in Preview.
+
+# DPU limits: AWS::Athena::WorkGroup has no dedicated property for them. The Athena
+# documentation ("Set DPU limits", DuckDB usage and costs) places min-dpu-count and
+# max-dpu-count in the engine configuration under the athena-execution-properties
+# classification, which CloudFormation exposes as EngineConfiguration.Classifications.
+
+Parameters:
+  WorkGroupName:
+    Type: String
+    Default: fsxn-duckdb-wg
+    AllowedPattern: "[a-zA-Z0-9._-]{1,128}"
+    Description: Name of the workgroup
+  ResultsBucket:
+    Type: String
+    MinLength: 3
+    Description: Existing S3 bucket for query results (the template does not create it)
+  ResultsPrefix:
+    Type: String
+    Default: athena-results/duckdb/
+    Description: Key prefix for query results, ending in a slash
+  MinDpuCount:
+    Type: Number
+    Default: 1
+    MinValue: 0.25
+    MaxValue: 124
+    Description: min-dpu-count of the athena-execution-properties classification
+  MaxDpuCount:
+    Type: Number
+    Default: 4
+    MinValue: 0.25
+    MaxValue: 124
+    Description: >
+      max-dpu-count: the compute cap of one query. A query runs across several workers only
+      when this is 8 or more, or not set.
+  SlowQueryThresholdMs:
+    Type: Number
+    Default: 60000
+    MinValue: 1
+    Description: The slow-query alarm fires when one query takes this many milliseconds or more (TotalExecutionTime, Maximum)
+  AlarmTopicArn:
+    Type: String
+    Default: ""
+    Description: Optional SNS topic ARN notified by the alarm (empty = the alarm only changes state)
+  RecursiveDelete:
+    Type: String
+    Default: "true"
+    AllowedValues: ["true", "false"]
+    Description: Delete the workgroup together with its named queries when the stack is deleted
+
+Conditions:
+  UseAlarmTopic: !Not [!Equals [!Ref AlarmTopicArn, ""]]
+
+Resources:
+  DuckDBWorkGroup:
+    Type: AWS::Athena::WorkGroup
+    Properties:
+      Name: !Ref WorkGroupName
+      Description: DuckDB engine workgroup for FSx for ONTAP S3 Access Points
+      State: ENABLED
+      RecursiveDeleteOption: !Ref RecursiveDelete
+      WorkGroupConfiguration:
+        EnforceWorkGroupConfiguration: true
+        PublishCloudWatchMetricsEnabled: true
+        EngineVersion:
+          SelectedEngineVersion: DuckDB
+        EngineConfiguration:
+          Classifications:
+            - Name: athena-execution-properties
+              Properties:
+                min-dpu-count: !Ref MinDpuCount
+                max-dpu-count: !Ref MaxDpuCount
+        ResultConfiguration:
+          OutputLocation: !Sub "s3://${ResultsBucket}/${ResultsPrefix}"
+
+  # Dimensions follow what CloudWatch listed for a DuckDB workgroup on 2026-12-25: succeeded
+  # queries carry WorkGroup, QueryState and QueryType; failed queries carry WorkGroup and
+  # QueryState only. No DPUCount data point appeared for the DuckDB engine in that run, so the
+  # alarms use TotalExecutionTime. Read DPU use per query from GetQueryExecution instead.
+  FailedQueriesAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${WorkGroupName}-failed-queries"
+      AlarmDescription: At least one query on the DuckDB workgroup failed in the evaluation period
+      Namespace: AWS/Athena
+      MetricName: TotalExecutionTime
+      Dimensions:
+        - Name: WorkGroup
+          Value: !Ref DuckDBWorkGroup
+        - Name: QueryState
+          Value: FAILED
+      Statistic: SampleCount
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: !If [UseAlarmTopic, [!Ref AlarmTopicArn], !Ref AWS::NoValue]
+
+  SlowQueryAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${WorkGroupName}-slow-query"
+      AlarmDescription: A succeeded query on the DuckDB workgroup took at least the threshold time
+      Namespace: AWS/Athena
+      MetricName: TotalExecutionTime
+      Dimensions:
+        - Name: WorkGroup
+          Value: !Ref DuckDBWorkGroup
+        - Name: QueryState
+          Value: SUCCEEDED
+        - Name: QueryType
+          Value: DML
+      Statistic: Maximum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: !Ref SlowQueryThresholdMs
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: !If [UseAlarmTopic, [!Ref AlarmTopicArn], !Ref AWS::NoValue]
+
+Outputs:
+  WorkGroupName:
+    Description: Workgroup name; pass it to StartQueryExecution as WorkGroup
+    Value: !Ref DuckDBWorkGroup

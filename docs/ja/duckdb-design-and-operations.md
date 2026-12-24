@@ -80,7 +80,7 @@ DuckDB がアクセスポイント上のテーブルへ到達する経路です�
 
 ## 監視と対応手順
 
-新しい DuckDB ワークグループは、既定でクエリのメトリクスを CloudWatch に出します。DuckDB のクエリでは `ProcessedBytes` は常に 0 なので、`DataScannedInBytes` を使います。ワークグループの DPU 使用量とクエリ数にアラームを置きます。Lambda は `Errors`、`Throttles`、`Duration`（関数のタイムアウトとの比較）にアラームを置きます。`template.yaml` にアラームはありません（[テンプレートやコードの変更が要る項目](#テンプレートやコードの変更が要る項目)を参照）。
+新しい DuckDB ワークグループは、既定でクエリのメトリクスを CloudWatch に出します。DuckDB のクエリでは `ProcessedBytes` は常に 0 なので、`DataScannedInBytes` を使います。ワークグループの DPU 使用量とクエリ数にアラームを置きます。Lambda は、`template.yaml` が `Errors`、`Throttles`、p95 `Duration`（関数のタイムアウトに対する割合）のアラームを定義し、`athena-workgroup.yaml` が失敗したクエリと遅いクエリのアラームを定義します（[テンプレートとコードの設定](#テンプレートとコードの設定)を参照）。DuckDB の中で失敗したクエリは、`handler.py` が応答の本文に `statusCode` 500 として返すので、`Errors` には数えられません。
 
 クエリが以前よりはるかに遅いときの手順です。
 
@@ -98,17 +98,17 @@ DuckDB がアクセスポイント上のテーブルへ到達する経路です�
 - **パス指定の読み取り。** Athena の DuckDB エンジンは `read_parquet` で `s3://` のパスを直接読めます。この読み取りは Glue や Lake Formation のテーブル権限では制限されず、プリンシパルの S3 権限だけが制限します。
 - **監査。** CloudTrail のデータイベントは既定で無効で、課金され、イベント履歴には出ません（[AWS ドキュメント](https://docs.aws.amazon.com/AmazonS3/latest/userguide/cloudtrail-logging-s3-info.html)）。Cyber Resilience リポジトリの測定では、FSx for ONTAP の S3 Access Points 経由の操作を、CloudTrail のデータイベントと ONTAP のファイルアクセス監査ログの両方で読めました（[測定結果](https://github.com/Yoshiki0705/FSx-for-ONTAP-Cyber-Resilience-Patterns/blob/51fa483/docs/en/forensics-measurement-results.md)）。Athena の DuckDB エンジンの呼び出しがそこに現れるか、どのアイデンティティで現れるかは、ここでは測っていません（理由: 時間）。Glue Data Catalog のリネージが記録するのはエイリアスの文字列で、ボリュームも読み手も特定できません（[リネージのページ](glue-data-catalog-lineage.md)）。
 - **認証情報。** 自分で書く DuckDB のコードでは、キーを含む SQL 文ではなく、認証情報チェーン（`CREATE SECRET (TYPE s3, PROVIDER credential_chain)`）を使います。SQL 文はエラーメッセージやログに出ることがあるためです。Athena の DuckDB エンジンは DuckDB のシークレットを許可せず、クエリを実行したプリンシパルの認証情報を使います。
-- **最小権限。** 既定は読み取り専用の操作だけにします。書き込み（`PutObject`、`DeleteObject`）は、書き戻しをする関数と、`VACUUM` を実行するロールにだけ与えます（`VACUUM` には `s3:DeleteObject` が必要で、ないと文は成功しても何も削除しません）。`template.yaml` は現在、書き込みの操作と広いログのリソースを許可しています。読み取り専用の関数をデプロイするときは、ポリシーを編集してください。
+- **最小権限。** 既定は読み取り専用の操作だけにします。書き込み（`PutObject`、`DeleteObject`）は、書き戻しをする関数と、`VACUUM` を実行するロールにだけ与えます（`VACUUM` には `s3:DeleteObject` が必要で、ないと文は成功しても何も削除しません）。`template.yaml` は既定で読み取り専用で、`EnableWriteBack` が `true` のときだけ `PutObject`、`DeleteObject`、`AbortMultipartUpload` を加えます。ログの権限は関数自身のロググループに限ります。
 - **クロスアカウント。** 他のアカウントのカタログは、DuckDB のワークグループではサポートされません。
 - **暗号化とロール。** アクセスポイント上のデータは、ファイルシステムの鍵で保存時に暗号化されます（SSE-FSX が唯一の方式。[AWS ドキュメント](https://docs.aws.amazon.com/fsx/latest/ONTAPGuide/access-points-for-fsxn-object-api-support.html)、2026-12-25 に確認）。DuckDB のワークグループは、結果のクライアント側暗号化（CSE-KMS）、ワークグループの設定 `CustomerContentEncryptionConfiguration` と `ExecutionRole` を拒否します。また、カタログが S3 のサーバー側暗号化（`s3.sse.type` が `none` 以外）を要求するテーブルへの Iceberg 書き込みは失敗します（[AWS ドキュメント](https://docs.aws.amazon.com/athena/latest/ug/duckdb-considerations-limitations.html)、2026-12-25 に確認）。実行ロールがないため、クエリを実行する各人またはロールの IAM ポリシーとアクセスポイントポリシーが、アクセスポイントを許可している必要があります。Preview のデータ所在に関する条件と、マネージドなクエリ結果を使うワークグループでの結果の暗号化は確認していません。
 
 ## Lambda の運用
 
-- **メモリとスレッド。** テスト済みの関数は `handler.py` の設定で動きました。1,024 MB の関数に `threads` 4、`memory_limit` 512 MB で、`temp_directory` は未設定です。使用量は最大 185 MB でした。DuckDB は、1 スレッドあたり 1〜4 GB のメモリ（集計中心は 1〜2 GB、結合中心は 3〜4 GB）を推奨し、1 スレッドあたり 125 MB を最小としています（[DuckDB ドキュメント「Environment」](https://duckdb.org/docs/2.0/guides/performance/environment.html)、2026-12-25 に確認）。ハンドラーの 512 MB を 4 スレッドで割ると 1 スレッドあたり 128 MB で、この最小値の水準です。Lambda の CPU の割り当てはメモリに比例し、1,024 MB の関数には 1 vCPU を大きく下回る分しか割り当てられないため、スレッドを増やしても速くならず、メモリの使用が増えます。テストした 144 KB を超えるファイルでは、関数のメモリを増やし、`threads` を 1 か 2 にし、`memory_limit` を関数のメモリより小さくし、`temp_directory` を `/tmp` 配下に設定して、最大のスピルより大きい一時ストレージを割り当てます。`memory_limit` を超えてスピルもできないクエリは、呼び出し結果に DuckDB のメモリ不足エラーを返すと想定されます。測っていないこと（理由: 時間と予算）: メモリより大きいクエリ、`/tmp` へのスピル、1,024 MB での `threads` の効果。
-- **拡張のダウンロード。** `INSTALL httpfs` はコールドスタートのたびに拡張をダウンロードします（アクセスポイントでのコールドスタート 1,523〜1,647 ms のうち 1,172〜1,256 ms）。関数には外向きのインターネット通信が必要です。DuckDB の wheel（2.0.1）を固定しても、拡張のバージョンは固定されません。拡張をレイヤーに同梱すればダウンロードを避けられ、バージョンも固定できますが、実行していません。DuckDB は `extension_directories` に指定したディレクトリから拡張を読み、拡張は同じ DuckDB バージョン・同じプラットフォーム（`linux_arm64`）向けにビルドされている必要があります。そのため、2.0.1 からレイヤーを上げるときは、対応する `httpfs` が必要です。拡張は関数のロールの権限で動きます。同梱した後は、`autoinstall_known_extensions = false`、`allow_community_extensions = false`、`allow_extension_repositories = 'forbidden'`、`lock_configuration = true` を設定します（[DuckDB ドキュメント「Securing extensions」](https://duckdb.org/docs/2.0/operations_manual/securing_duckdb/securing_extensions.html)）。これらの設定はここでは実行していません。
-- **レイヤーの更新とロールバック。** 新しい DuckDB バージョンで `build_layer.sh` を実行してレイヤーの新しいバージョンを公開し、関数をそれに向けて、コールドスタートするクエリを 1 回実行します。拡張のダウンロードを試したのは 2.0.1 だけです。ロールバックは、関数を前のレイヤーバージョンに向け直します。1.1.3 のレイヤーは、2026-12-24 に `INSTALL httpfs` が HTTP 404 で失敗しました。
-- **認証情報の期限切れ。** `handler.py` はロールの一時認証情報を DuckDB の設定へ 1 回だけコピーし、接続をキャッシュします。一方、認証情報は実行環境の存続中に期限切れになります。`credential_chain` のシークレットなら更新されます（下の項目を参照）。
-- **遅延。** アクセスポイントでのウォームのクエリは 50〜168 ms、通常の S3 バケットは 16〜53 ms でした（144 KB のファイル 1 つ、単発の実行）。原因は切り分けていません。
+- **メモリとスレッド。** `handler.py` は設定を関数のメモリ（`AWS_LAMBDA_FUNCTION_MEMORY_SIZE`）から導きます。`threads` は 1,769 MB ごとに 1 で切り上げ、最大 6、`memory_limit` は関数のメモリの 60% です。`DUCKDB_THREADS` と `DUCKDB_MEMORY_LIMIT`（テンプレートのパラメーター `DuckDBThreads` と `DuckDBMemoryLimit`）で上書きでき、`temp_directory` は `/tmp/duckdb_tmp` です。2026-12-25 の実測では、1,024 MB の関数は 1 スレッド・上限 585.5 MiB、3,008 MB の関数は 2 スレッド・1.6 GiB で動き、1,024 MB での Max Memory Used は 225〜234 MB でした。DuckDB は、1 スレッドあたり 1〜4 GB のメモリ（集計中心は 1〜2 GB、結合中心は 3〜4 GB）を推奨し、1 スレッドあたり 125 MB を最小としています（[DuckDB ドキュメント「Environment」](https://duckdb.org/docs/2.0/guides/performance/environment.html)、2026-12-25 に確認）。Lambda の CPU の割り当てはメモリに比例し、1,024 MB の関数には 1 vCPU を大きく下回る分しか割り当てられないため、スレッドを増やしても速くならず、メモリの使用が増えます。テストした 144 KB を超えるファイルでは、関数のメモリを増やし、最大のスピルより大きい一時ストレージを関数に割り当てます。`memory_limit` を超えてスピルもできないクエリは、呼び出し結果に DuckDB のメモリ不足エラーを返すと想定されます。測っていないこと（理由: 時間と予算）: メモリより大きいクエリ、`/tmp/duckdb_tmp` へのスピル、1,024 MB での `threads` の効果。
+- **拡張。** `build_layer.sh --bundle-extensions` を使うと、レイヤーは DuckDB のバージョンと `linux_arm64` に合った `httpfs` と `aws` を `/opt/duckdb_extensions/v<version>/linux_arm64/` に持ちます。ハンドラーは `extension_directory` をそのパスに設定し、`autoinstall_known_extensions` と `autoload_known_extensions` を無効にして、`LOAD` だけを実行します。ファイルがないときは、従来どおりコールドスタートのたびに `INSTALL` を実行し、関数には外向きのインターネット通信が必要になります。スクリプトは `https://extensions.duckdb.org/v<version>/<platform>/<name>.duckdb_extension.gz` をダウンロードします（コアリポジトリのアドレスは DuckDB ドキュメントの「Installing Extensions」にあり、パスは 2.0.1 で HTTP 200 を確認しました）。SHA-256 を `lambda/extensions.sha256` と照合して表示します。拡張は同じ DuckDB バージョン・同じプラットフォーム向けにビルドされている必要があるため、2.0.1 からレイヤーを上げるときは、対応するファイルと `extensions.sha256` の新しい行が必要です。2026-12-25 の実測（1,024 MB、コールドスタート 3 回）: 2 つの拡張は `/opt/duckdb_extensions` から読み込まれ、`/tmp/.duckdb/extensions` にファイルはなく、コールドスタートの Duration は、実行時ダウンロードの 1,523〜1,647 ms に対して 2,568〜2,934 ms でした。同梱でダウンロードはなくなりましたが、時間は短くなりませんでした。1,024 MB では `LOAD aws`（66 MB）が 1,384〜1,643 ms、`LOAD httpfs` が 501〜572 ms かかりました。3,008 MB のコールドスタートの Duration は 1,331 ms と 1,461 ms でした。拡張は関数のロールの権限で動きます。`allow_community_extensions = false`、`allow_extension_repositories = 'forbidden'`、`lock_configuration = true` の設定（[DuckDB ドキュメント「Securing extensions」](https://duckdb.org/docs/2.0/operations_manual/securing_duckdb/securing_extensions.html)）は、ハンドラーが設定せず、ここでは実行していません。
+- **レイヤーの更新とロールバック。** 新しい DuckDB バージョンで `build_layer.sh` を実行してレイヤーの新しいバージョンを公開し、関数をそれに向けて、コールドスタートするクエリを 1 回実行します。拡張のファイルを試したのは 2.0.1 だけです。ロールバックは、関数を前のレイヤーバージョンに向け直します。1.1.3 のレイヤーは、2026-12-24 に `INSTALL httpfs` が HTTP 404 で失敗しました。
+- **認証情報と期限切れ。** `handler.py` は `PROVIDER credential_chain` の S3 シークレット（リージョン、リージョンのエンドポイント、パススタイルのアクセスをシークレットに設定）を作り、作成から `DUCKDB_SECRET_REFRESH_SECONDS`（既定 300）より経つと作り直します。シークレットは作成時に認証情報を解決するためです。間隔を 5 秒にした実測では、再作成はコールドスタートと 7 秒の待ちのあとに起き、連続した呼び出しの間では起きませんでした。ロールの実際の認証情報が期限切れになった後（数時間後）の再作成は測っていません（理由: 時間）。
+- **遅延。** アクセスポイントでのウォームのクエリは、2026-12-24 に 50〜168 ms、2026-12-25 に 39〜48 ms で、2026-12-24 の通常の S3 バケットは 16〜53 ms でした（144 KB のファイル 1 つ、単発の実行）。差の原因は切り分けていません。
 
 ## プレビューのリスクとロールバック
 
@@ -120,6 +120,7 @@ DuckDB がアクセスポイント上のテーブルへ到達する経路です�
 ## 実測したこと、文書にあること、測っていないこと
 
 実測したこと（144 KB の Parquet ファイル 1 つ、使い捨てボリュームと Internet-origin のアクセスポイント、`ap-northeast-1`、2026-12-24 の単発の実行）: ローカルの DuckDB 2.0.1 による読み取り、`glob`、書き込み。Athena の DuckDB エンジンの `SELECT`、CTAS、`INSERT`、`COPY`、Iceberg v2 の `CREATE`、`INSERT`、`UPDATE`、`DELETE`（結果をエンジンバージョン 3 が読めた）。Athena 拡張。DuckDB 2.0.1 の Lambda。証跡: [athena-duckdb](../../verification-pack/athena-duckdb/evidence/2026-12-24/evidence-record.yaml)、[duckdb-local](../../verification-pack/duckdb-local/evidence/2026-12-24/evidence-record.yaml)。
+2026-12-25 の強化したテンプレートの実行で実測したこと（144 KB の Parquet ファイル 1 つ、同じ種類の使い捨てボリュームとアクセスポイント）: 強化した Lambda のテンプレートとハンドラー（同梱した拡張、`credential_chain` のシークレット、読み取り専用と書き戻しのポリシー、アラーム）と、`athena-workgroup.yaml` の DuckDB エンジンのワークグループ（[テンプレートとコードの設定](#テンプレートとコードの設定)）。証跡: [duckdb-local 2026-12-25](../../verification-pack/duckdb-local/evidence/2026-12-25/evidence-record.yaml)。
 2026-12-25 に実測したこと（使い捨てボリュームと Internet-origin のアクセスポイント、`ap-northeast-1`、1 回の実行）: 基本の 300,000 行の Iceberg v2 テーブルを、4 セッションからの小さな `INSERT` 300 回と `DELETE` 40 回で断片化し、`OPTIMIZE` と `VACUUM` の前後に、エンジンバージョン 3 と DuckDB エンジンで照会しました。DPU の値と、10 個・30 個の同時クエリも測りました。証跡: [athena-duckdb-compaction](../../verification-pack/athena-duckdb-compaction/evidence/2026-12-25/evidence-record.yaml)。
 
 AWS または Iceberg 仕様の文書にあり、ここでは測っていないこと: DPU のサイズとクォータ、サポートしない機能の一覧、Lake Formation の挙動、Iceberg v3 の記述（Athena SQL のガイダンスと DuckDB エンジンの発表で食い違っています）。
@@ -131,19 +132,27 @@ AWS または Iceberg 仕様の文書にあり、ここでは測っていない�
 | 1.8 MB を超えるテーブル、31 個以上の同時クエリ、本番規模の費用 | 時間と予算 |
 | データファイルが数千個、または delete ファイルが数万個あるテーブル | 時間（1 文が 1 コミット） |
 | DuckDB エンジンが書いた delete ファイルと、そのコンパクション | 時間 |
+| 144 KB を超えるファイルでの Lambda、Lambda の同時実行、`/tmp/duckdb_tmp` へのスピル | 時間と予算 |
 | スキャンが NFS/SMB クライアントに与える影響 | 時間と予算 |
 | DuckDB エンジンでの VPC-origin のアクセスポイント、VPC に接続した Lambda | 時間と予算 |
 | アクセスポイントのロケーションでの Glue のテーブルオプティマイザー | 時間と予算 |
 | DuckDB エンジンの呼び出しに対する CloudTrail のデータイベント、Iceberg v3 | 時間と予算 |
 | DuckDB Scales、Redshift 拡張 | 範囲外（別の製品） |
 
-## テンプレートやコードの変更が要る項目
+## テンプレートとコードの設定
 
-次の設定は、このリポジトリのコードにまだ実装されていません。別に追跡しています。このページは推奨を書いたもので、コードがこれらを行うとは言っていません。
+このページのドキュメントレビューが求めた設定は `integrations/duckdb` に実装され、2026-12-25 に実行しました（[強化したテンプレートとハンドラー](../../integrations/duckdb/docs/ja/README.md#2026-12-25-の強化したテンプレートとハンドラー)、[証跡](../../verification-pack/duckdb-local/evidence/2026-12-25/evidence-record.yaml)）。
 
-- SQL に埋め込んだキーではなく、`credential_chain` のシークレットで認証情報を渡す。
-- `template.yaml` の読み取り専用の IAM ポリシーと、より狭いログのリソース。
-- 関数を VPC の外にデプロイする選択肢。
-- `Errors`、`Duration`、`Throttles` のアラームと予約済み同時実行数。
-- 固定または同梱した `httpfs` 拡張。
-- エンジンを固定し、DPU の上限を設定した `AWS::Athena::WorkGroup` の例。
+| 設定 | 場所 | 状況 |
+|---|---|---|
+| `credential_chain` のシークレットで認証情報を渡し、300 秒ごとに作り直す | `lambda/handler.py` | Lambda で実行。数時間後の期限切れは未測定 |
+| `threads`、`memory_limit`、`s3_endpoint` を関数のメモリとリージョンから導く | `lambda/handler.py` | 1,024 MB と 3,008 MB で実行。`tests/` に単体テスト |
+| `httpfs` と `aws` をレイヤーに同梱し、SHA-256 で固定 | `lambda/build_layer.sh`、`lambda/extensions.sha256` | 実行。1,024 MB のコールドスタートは 2,568〜2,934 ms（2026-12-24 の同梱なしは 1,523〜1,647 ms） |
+| 読み取り専用の既定ポリシー、`EnableWriteBack`、関数のロググループだけへのログ権限 | `template.yaml` | 実行。`false` で書き込みが拒否され、`true` への更新後は許可 |
+| レイヤーのバケットとキーをパラメーター化。`DeployInVpc`（既定 `false`） | `template.yaml` | `DeployInVpc=false` で実行。`true` は cfn-lint の確認だけ |
+| `Errors`、`Throttles`、p95 `Duration` のアラームと `ReservedConcurrentExecutions` | `template.yaml` | アラームは `OK` で作成。予約済み同時実行数を 1 に設定。関数のアラームを `ALARM` にした実行はなし |
+| DuckDB エンジン、`EnforceWorkGroupConfiguration`、DPU の範囲、アラームを持つ `AWS::Athena::WorkGroup` | `athena-workgroup.yaml` | 実行。エンジンは `DuckDB`、DPU の範囲 1〜4 が返り、クエリ 1 件が成功し、失敗クエリのアラームが `ALARM` になった |
+
+- **ノートブック。** `notebooks/01_local_queries.py`、`02_pushdown_verification.py`、`03_write_back.py` は、キーを SQL 文として設定する代わりに `credential_chain` のシークレットを作ります。確認したのはシークレットの作成だけ（ローカルの SSO 認証情報、アクセスポイントなし）で、データに対してノートブックは実行していません。`02_pushdown_verification.py` は読み取りバイト数を記録しません。この要望の部分は実装していません（理由: 時間）。
+- **コードにないこと。** 失敗したクエリは `statusCode` 500 として返り、Lambda のエラーとして数えられません（[監視と対応手順](#監視と対応手順)を参照）。`lock_configuration` の設定はハンドラーでは適用していません。
+- **Lambda の配置。** 既定は VPC の外（`DeployInVpc=false`）で、Internet-origin のアクセスポイントに合います。VPC に接続した関数（`DeployInVpc=true`。どの実行でもデプロイしていません）では、S3 ゲートウェイエンドポイントが Internet-origin のアクセスポイントへのアクセスを妨げることがあります（[ネットワーク](fsx-ontap-s3ap-networking.md)）。NAT ゲートウェイを使うか、VPC-origin のアクセスポイントと S3 インターフェイスエンドポイントを使います。拡張を同梱すれば、VPC に接続した関数は、拡張のダウンロードのための外向きのインターネット通信が不要になります。

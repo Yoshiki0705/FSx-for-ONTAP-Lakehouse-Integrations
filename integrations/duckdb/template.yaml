@@ -2,57 +2,129 @@ AWSTemplateFormatVersion: "2010-09-09"
 Description: >
   FSx for ONTAP Lakehouse Integration — DuckDB Verification Stack.
   Deploys Lambda function with DuckDB layer for in-process serverless analytics
-  on FSx for ONTAP data via VPC-scoped S3 Access Point.
+  on FSx for ONTAP data via S3 Access Points. Read-only by default; VPC attachment,
+  write-back, alarms and reserved concurrency are parameters.
+
+Metadata:
+  # SubnetIds and SecurityGroupId default to empty and are read only when DeployInVpc is "true".
+  cfn-lint:
+    config:
+      ignore_checks:
+        - W1030
 
 Parameters:
-  VpcId:
-    Type: AWS::EC2::VPC::Id
-    Description: VPC ID where Lambda will be deployed (must match S3 AP VPC scope)
-
+  ResourcePrefix:
+    Type: String
+    Default: fsxn-duckdb
+    AllowedPattern: "[a-zA-Z][a-zA-Z0-9-]{1,30}"
+    Description: Prefix of the function, role, layer, log group and alarm names
+  LayerArtifactBucket:
+    Type: String
+    MinLength: 3
+    Description: >
+      Existing S3 bucket that holds the layer zip and the function code zip
+      (the template does not create it; see deploy.sh)
+  LayerArtifactKey:
+    Type: String
+    Default: layers/duckdb-layer.zip
+    Description: Object key of the layer zip built by lambda/build_layer.sh
+  FunctionCodeKey:
+    Type: String
+    Default: code/function.zip
+    Description: Object key of the zip that contains handler.py, in the same bucket
+  DeployInVpc:
+    Type: String
+    Default: "false"
+    AllowedValues: ["true", "false"]
+    Description: >
+      "true" attaches the function to the VPC given by SubnetIds and SecurityGroupId.
+      Keep "false" for an internet-origin access point; a VPC-attached function needs
+      a NAT gateway, or a VPC-scoped access point with an S3 interface endpoint.
   SubnetIds:
-    Type: List<AWS::EC2::Subnet::Id>
-    Description: Private subnet IDs for Lambda (must have NAT or VPC endpoints)
-
+    Type: CommaDelimitedList
+    Default: ""
+    Description: Private subnet IDs for the function (used only when DeployInVpc is true)
   SecurityGroupId:
-    Type: AWS::EC2::SecurityGroup::Id
-    Description: Security group for Lambda function
-
+    Type: String
+    Default: ""
+    Description: Security group for the function (used only when DeployInVpc is true)
   S3AccessPointName:
     Type: String
     Default: fsxn-duckdb-ap
-    Description: Name of the VPC-scoped S3 Access Point for FSx for ONTAP
-
+    Description: Name of the S3 Access Point for FSx for ONTAP (used in the IAM policy)
   S3AccessPointAlias:
     Type: String
     Description: >
       S3 Access Point alias (format: <name>-<hash>-ext-s3alias).
       Obtain via: aws s3control get-access-point --name <ap-name> --account-id <id>
-
+  EnableWriteBack:
+    Type: String
+    Default: "false"
+    AllowedValues: ["true", "false"]
+    Description: >
+      "true" adds PutObject, DeleteObject and AbortMultipartUpload on the access point,
+      so COPY ... TO works. The default policy is read-only.
   LambdaMemorySize:
     Type: Number
     Default: 1024
     AllowedValues: [512, 1024, 2048, 3008, 4096, 8192, 10240]
-    Description: Lambda memory in MB (more memory = more CPU for DuckDB)
-
+    Description: >
+      Lambda memory in MB. handler.py sets DuckDB memory_limit to 60% of it and
+      threads to one per 1,769 MB (rounded up, at most 6).
   LambdaTimeout:
     Type: Number
     Default: 300
     MinValue: 30
     MaxValue: 900
     Description: Lambda timeout in seconds
-
+  DuckDBThreads:
+    Type: String
+    Default: ""
+    Description: Optional override of the DuckDB threads setting (empty = derived from memory)
+  DuckDBMemoryLimit:
+    Type: String
+    Default: ""
+    Description: Optional override of the DuckDB memory_limit, for example 2GB (empty = 60% of function memory)
+  ReservedConcurrentExecutions:
+    Type: Number
+    Default: -1
+    MinValue: -1
+    Description: Reserved concurrency for the function; -1 reserves none
+  DurationAlarmPercentOfTimeout:
+    Type: Number
+    Default: 80
+    MinValue: 1
+    MaxValue: 100
+    Description: The Duration alarm fires when p95 Duration exceeds this percentage of LambdaTimeout
+  AlarmTopicArn:
+    Type: String
+    Default: ""
+    Description: Optional SNS topic ARN notified by the alarms (empty = alarms only change state)
   Environment:
     Type: String
     Default: dev
     AllowedValues: [dev, staging, prod]
     Description: Environment tag
 
+Conditions:
+  UseVpc: !Equals [!Ref DeployInVpc, "true"]
+  UseWriteBack: !Equals [!Ref EnableWriteBack, "true"]
+  UseReservedConcurrency: !Not [!Equals [!Ref ReservedConcurrentExecutions, -1]]
+  UseAlarmTopic: !Not [!Equals [!Ref AlarmTopicArn, ""]]
+
 Resources:
+  # --- Lambda Log Group (created before the function so the role can be scoped to it) ---
+  DuckDBLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/${ResourcePrefix}-query-${Environment}"
+      RetentionInDays: 14
+
   # --- Lambda Execution Role ---
   DuckDBLambdaRole:
     Type: AWS::IAM::Role
     Properties:
-      RoleName: !Sub "fsxn-duckdb-lambda-role-${Environment}"
+      RoleName: !Sub "${ResourcePrefix}-lambda-role-${Environment}"
       AssumeRolePolicyDocument:
         Version: "2012-10-17"
         Statement:
@@ -60,72 +132,106 @@ Resources:
             Principal:
               Service: lambda.amazonaws.com
             Action: sts:AssumeRole
-      ManagedPolicyArns:
-        - arn:aws:iam::aws:policy/service-role/AWSLambdaVPCAccessExecutionRole
       Policies:
         - PolicyName: S3AccessPointPolicy
           PolicyDocument:
             Version: "2012-10-17"
             Statement:
-              - Sid: S3APReadWrite
+              - Sid: S3APRead
                 Effect: Allow
                 Action:
                   - s3:GetObject
-                  - s3:PutObject
-                  - s3:DeleteObject
                   - s3:ListBucket
-                  - s3:GetBucketLocation
                 Resource:
-                  - !Sub "arn:aws:s3:${AWS::Region}:${AWS::AccountId}:accesspoint/${S3AccessPointName}"
-                  - !Sub "arn:aws:s3:${AWS::Region}:${AWS::AccountId}:accesspoint/${S3AccessPointName}/object/*"
+                  - !Sub "arn:${AWS::Partition}:s3:${AWS::Region}:${AWS::AccountId}:accesspoint/${S3AccessPointName}"
+                  - !Sub "arn:${AWS::Partition}:s3:${AWS::Region}:${AWS::AccountId}:accesspoint/${S3AccessPointName}/object/*"
+              - !If
+                - UseWriteBack
+                - Sid: S3APWriteBack
+                  Effect: Allow
+                  Action:
+                    - s3:PutObject
+                    - s3:DeleteObject
+                    - s3:AbortMultipartUpload
+                  Resource:
+                    - !Sub "arn:${AWS::Partition}:s3:${AWS::Region}:${AWS::AccountId}:accesspoint/${S3AccessPointName}/object/*"
+                - !Ref AWS::NoValue
         - PolicyName: CloudWatchLogsPolicy
           PolicyDocument:
             Version: "2012-10-17"
             Statement:
-              - Effect: Allow
+              - Sid: FunctionLogGroupOnly
+                Effect: Allow
                 Action:
-                  - logs:CreateLogGroup
                   - logs:CreateLogStream
                   - logs:PutLogEvents
-                Resource: "arn:aws:logs:*:*:*"
+                Resource: !Sub "${DuckDBLogGroup.Arn}:*"
+        - !If
+          - UseVpc
+          - PolicyName: VpcNetworkInterfacePolicy
+            PolicyDocument:
+              Version: "2012-10-17"
+              Statement:
+                - Sid: ManageNetworkInterfaces
+                  Effect: Allow
+                  Action:
+                    - ec2:CreateNetworkInterface
+                    - ec2:DescribeNetworkInterfaces
+                    - ec2:DeleteNetworkInterface
+                    - ec2:AssignPrivateIpAddresses
+                    - ec2:UnassignPrivateIpAddresses
+                  Resource: "*"
+          - !Ref AWS::NoValue
 
-  # --- DuckDB Lambda Layer ---
+  # --- DuckDB Lambda Layer (artifact bucket is a parameter) ---
   DuckDBLayer:
     Type: AWS::Lambda::LayerVersion
     Properties:
-      LayerName: !Sub "duckdb-httpfs-layer-${Environment}"
-      Description: "DuckDB with httpfs extension for S3 access (Python 3.12, arm64)"
+      LayerName: !Sub "${ResourcePrefix}-layer-${Environment}"
+      Description: "DuckDB for Python 3.12 arm64; extensions under /opt/duckdb_extensions when built with --bundle-extensions"
       CompatibleRuntimes:
         - python3.12
       CompatibleArchitectures:
         - arm64
       Content:
-        S3Bucket: !Sub "fsxn-duckdb-layers-${AWS::AccountId}-${AWS::Region}"
-        S3Key: !Sub "layers/duckdb-layer-${Environment}.zip"
+        S3Bucket: !Ref LayerArtifactBucket
+        S3Key: !Ref LayerArtifactKey
 
   # --- Lambda Function ---
   DuckDBQueryFunction:
     Type: AWS::Lambda::Function
     Properties:
-      FunctionName: !Sub "fsxn-duckdb-query-${Environment}"
-      Description: "Execute DuckDB SQL queries on FSx for ONTAP data via S3 Access Point"
+      FunctionName: !Sub "${ResourcePrefix}-query-${Environment}"
+      Description: "Execute DuckDB SQL queries on FSx for ONTAP data via S3 Access Points"
       Runtime: python3.12
       Architectures:
         - arm64
       Handler: handler.lambda_handler
       Role: !GetAtt DuckDBLambdaRole.Arn
+      Code:
+        S3Bucket: !Ref LayerArtifactBucket
+        S3Key: !Ref FunctionCodeKey
       MemorySize: !Ref LambdaMemorySize
       Timeout: !Ref LambdaTimeout
+      ReservedConcurrentExecutions: !If
+        - UseReservedConcurrency
+        - !Ref ReservedConcurrentExecutions
+        - !Ref AWS::NoValue
       Layers:
         - !Ref DuckDBLayer
-      VpcConfig:
-        SubnetIds: !Ref SubnetIds
-        SecurityGroupIds:
-          - !Ref SecurityGroupId
+      LoggingConfig:
+        LogGroup: !Ref DuckDBLogGroup
+      VpcConfig: !If
+        - UseVpc
+        - SubnetIds: !Ref SubnetIds
+          SecurityGroupIds:
+            - !Ref SecurityGroupId
+        - !Ref AWS::NoValue
       Environment:
         Variables:
           S3_ACCESS_POINT_ALIAS: !Ref S3AccessPointAlias
-          AWS_REGION_NAME: !Ref AWS::Region
+          DUCKDB_THREADS: !Ref DuckDBThreads
+          DUCKDB_MEMORY_LIMIT: !Ref DuckDBMemoryLimit
           ENVIRONMENT: !Ref Environment
       Tags:
         - Key: Environment
@@ -135,53 +241,83 @@ Resources:
         - Key: Vendor
           Value: duckdb
 
-  # --- Lambda Log Group ---
-  DuckDBLogGroup:
-    Type: AWS::Logs::LogGroup
+  # --- Alarms ---
+  ErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
     Properties:
-      LogGroupName: !Sub "/aws/lambda/fsxn-duckdb-query-${Environment}"
-      RetentionInDays: 14
+      AlarmName: !Sub "${ResourcePrefix}-errors-${Environment}"
+      AlarmDescription: The function returned an error (unhandled exception, timeout or out of memory)
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref DuckDBQueryFunction
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: !If [UseAlarmTopic, [!Ref AlarmTopicArn], !Ref AWS::NoValue]
 
-  # --- Layer S3 Bucket ---
-  LayerBucket:
-    Type: AWS::S3::Bucket
+  ThrottlesAlarm:
+    Type: AWS::CloudWatch::Alarm
     Properties:
-      BucketName: !Sub "fsxn-duckdb-layers-${AWS::AccountId}-${AWS::Region}"
-      VersioningConfiguration:
-        Status: Enabled
-      LifecycleConfiguration:
-        Rules:
-          - Id: CleanupOldVersions
-            Status: Enabled
-            NoncurrentVersionExpiration:
-              NoncurrentDays: 30
-      Tags:
-        - Key: Environment
-          Value: !Ref Environment
-        - Key: Project
-          Value: fsxn-lakehouse-integrations
+      AlarmName: !Sub "${ResourcePrefix}-throttles-${Environment}"
+      AlarmDescription: Invocations were throttled (reserved or account concurrency reached)
+      Namespace: AWS/Lambda
+      MetricName: Throttles
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref DuckDBQueryFunction
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: !If [UseAlarmTopic, [!Ref AlarmTopicArn], !Ref AWS::NoValue]
+
+  DurationAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${ResourcePrefix}-duration-p95-${Environment}"
+      AlarmDescription: p95 Duration, as a percentage of the function timeout, is above the threshold
+      Metrics:
+        - Id: duration_p95
+          ReturnData: false
+          MetricStat:
+            Metric:
+              Namespace: AWS/Lambda
+              MetricName: Duration
+              Dimensions:
+                - Name: FunctionName
+                  Value: !Ref DuckDBQueryFunction
+            Period: 300
+            Stat: p95
+        - Id: percent_of_timeout
+          Label: p95 Duration as a percentage of the timeout
+          ReturnData: true
+          Expression: !Sub "duration_p95 / (${LambdaTimeout} * 10)"
+      EvaluationPeriods: 1
+      Threshold: !Ref DurationAlarmPercentOfTimeout
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: !If [UseAlarmTopic, [!Ref AlarmTopicArn], !Ref AWS::NoValue]
 
 Outputs:
   LambdaFunctionName:
     Description: DuckDB Lambda function name
     Value: !Ref DuckDBQueryFunction
-
   LambdaFunctionArn:
     Description: DuckDB Lambda function ARN
     Value: !GetAtt DuckDBQueryFunction.Arn
-
   LambdaRoleArn:
     Description: Lambda execution role ARN
     Value: !GetAtt DuckDBLambdaRole.Arn
-
   LayerVersionArn:
     Description: DuckDB Lambda Layer version ARN
     Value: !Ref DuckDBLayer
-
-  LayerBucketName:
-    Description: S3 bucket for Lambda layer artifacts
-    Value: !Ref LayerBucket
-
   S3AccessPointAlias:
     Description: S3 Access Point alias for DuckDB httpfs
     Value: !Ref S3AccessPointAlias

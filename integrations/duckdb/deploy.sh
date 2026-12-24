@@ -4,13 +4,19 @@ set -euo pipefail
 # =============================================================================
 # FSx for ONTAP DuckDB Integration — Deployment Script
 # =============================================================================
-# Builds DuckDB Lambda Layer, deploys CloudFormation stack, captures outputs,
-# and tests Lambda invocation.
+# Builds the DuckDB Lambda Layer (with httpfs and aws bundled), uploads the layer
+# and the function code to an artifact bucket, deploys the CloudFormation stack,
+# captures outputs, and tests Lambda invocation.
 #
 # Prerequisites:
 #   - AWS CLI configured with appropriate permissions
-#   - Docker (for building arm64 Lambda Layer)
+#   - Docker (optional; without it build_layer.sh downloads the aarch64 wheel)
 #   - params.example.json copied to params.json with values filled
+#
+# Optional params.json keys (defaults in parentheses): ResourcePrefix (fsxn-duckdb),
+# LayerArtifactBucket (fsxn-duckdb-layers-<account>-<region>, created if missing),
+# DeployInVpc ("false"; "true" needs SubnetIds and SecurityGroupId),
+# EnableWriteBack ("false"), ReservedConcurrentExecutions (-1), AlarmTopicArn ("").
 #
 # Usage:
 #   ./deploy.sh [--region ap-northeast-1] [--env dev] [--skip-layer]
@@ -18,7 +24,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PARAMS_FILE="${SCRIPT_DIR}/params.json"
-STACK_NAME="fsxn-duckdb-integration"
+STACK_NAME_PREFIX="fsxn-duckdb-integration"
 
 # Default values
 REGION="${AWS_DEFAULT_REGION:-ap-northeast-1}"
@@ -40,7 +46,7 @@ echo "FSx for ONTAP DuckDB Integration Deployment"
 echo "============================================"
 echo "Region:      ${REGION}"
 echo "Environment: ${ENVIRONMENT}"
-echo "Stack:       ${STACK_NAME}-${ENVIRONMENT}"
+echo "Stack:       ${STACK_NAME_PREFIX}-${ENVIRONMENT}"
 echo "Skip Layer:  ${SKIP_LAYER}"
 echo ""
 
@@ -51,93 +57,99 @@ if [[ ! -f "${PARAMS_FILE}" ]]; then
   exit 1
 fi
 
-VPC_ID=$(jq -r '.VpcId' "${PARAMS_FILE}")
-SUBNET_IDS=$(jq -r '.SubnetIds | join(",")' "${PARAMS_FILE}")
-SECURITY_GROUP_ID=$(jq -r '.SecurityGroupId' "${PARAMS_FILE}")
+DEPLOY_IN_VPC=$(jq -r '.DeployInVpc // "false"' "${PARAMS_FILE}")
+ENABLE_WRITE_BACK=$(jq -r '.EnableWriteBack // "false"' "${PARAMS_FILE}")
+RESOURCE_PREFIX=$(jq -r '.ResourcePrefix // "fsxn-duckdb"' "${PARAMS_FILE}")
+RESERVED_CONCURRENCY=$(jq -r '.ReservedConcurrentExecutions // -1' "${PARAMS_FILE}")
+ALARM_TOPIC_ARN=$(jq -r '.AlarmTopicArn // ""' "${PARAMS_FILE}")
+SUBNET_IDS=$(jq -r '(.SubnetIds // []) | join(",")' "${PARAMS_FILE}")
+SECURITY_GROUP_ID=$(jq -r '.SecurityGroupId // ""' "${PARAMS_FILE}")
 S3_AP_NAME=$(jq -r '.S3AccessPointName // "fsxn-duckdb-ap"' "${PARAMS_FILE}")
 S3_AP_ALIAS=$(jq -r '.S3AccessPointAlias' "${PARAMS_FILE}")
 LAMBDA_MEMORY=$(jq -r '.LambdaMemorySize // 1024' "${PARAMS_FILE}")
 LAMBDA_TIMEOUT=$(jq -r '.LambdaTimeout // 300' "${PARAMS_FILE}")
+
 ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+LAYER_BUCKET=$(jq -r --arg d "fsxn-duckdb-layers-${ACCOUNT_ID}-${REGION}" '.LayerArtifactBucket // $d' "${PARAMS_FILE}")
+LAYER_KEY="layers/duckdb-layer-${ENVIRONMENT}.zip"
+CODE_KEY="code/function-${ENVIRONMENT}.zip"
 
 echo "📋 Parameters:"
-echo "  VPC ID:          ${VPC_ID}"
+echo "  Deploy in VPC:   ${DEPLOY_IN_VPC}"
 echo "  Subnet IDs:      ${SUBNET_IDS}"
 echo "  Security Group:  ${SECURITY_GROUP_ID}"
+echo "  Write-back:      ${ENABLE_WRITE_BACK}"
 echo "  S3 AP Name:      ${S3_AP_NAME}"
 echo "  S3 AP Alias:     ${S3_AP_ALIAS}"
 echo "  Lambda Memory:   ${LAMBDA_MEMORY} MB"
 echo "  Lambda Timeout:  ${LAMBDA_TIMEOUT} s"
-echo "  Account ID:      ${ACCOUNT_ID}"
+echo "  Artifact bucket: ${LAYER_BUCKET}"
 echo ""
 
 # --- Step 1: Build Lambda Layer ---
 if [[ "${SKIP_LAYER}" == "false" ]]; then
-  echo "📦 Step 1: Building DuckDB Lambda Layer (arm64)..."
-  
+  echo "📦 Step 1: Building DuckDB Lambda Layer (arm64, extensions bundled)..."
   LAYER_SCRIPT="${SCRIPT_DIR}/lambda/build_layer.sh"
   if [[ ! -f "${LAYER_SCRIPT}" ]]; then
     echo "❌ build_layer.sh not found at ${LAYER_SCRIPT}"
     exit 1
   fi
-  
-  chmod +x "${LAYER_SCRIPT}"
-  bash "${LAYER_SCRIPT}"
-  
-  LAYER_ZIP="${SCRIPT_DIR}/lambda/layer.zip"
+  DIST_DIR="${SCRIPT_DIR}/dist"
+  # Bundling httpfs and aws means the function needs no outbound internet access for extensions.
+  bash "${LAYER_SCRIPT}" --output-dir "${DIST_DIR}" --bundle-extensions
+  LAYER_ZIP="${DIST_DIR}/duckdb-layer.zip"
   if [[ ! -f "${LAYER_ZIP}" ]]; then
-    echo "❌ layer.zip not generated"
+    echo "❌ duckdb-layer.zip not generated"
     exit 1
   fi
-  
-  LAYER_SIZE=$(du -h "${LAYER_ZIP}" | cut -f1)
-  echo "  ✅ Layer built: ${LAYER_ZIP} (${LAYER_SIZE})"
+  echo "  ✅ Layer built: ${LAYER_ZIP} ($(du -h "${LAYER_ZIP}" | cut -f1))"
   echo ""
-  
-  # Upload layer to S3
-  LAYER_BUCKET="fsxn-duckdb-layers-${ACCOUNT_ID}-${REGION}"
-  LAYER_KEY="layers/duckdb-layer-${ENVIRONMENT}.zip"
-  
-  echo "  Ensuring layer bucket exists..."
+
+  echo "  Ensuring artifact bucket exists..."
   aws s3api head-bucket --bucket "${LAYER_BUCKET}" 2>/dev/null || \
     aws s3api create-bucket \
       --bucket "${LAYER_BUCKET}" \
       --region "${REGION}" \
       --create-bucket-configuration LocationConstraint="${REGION}"
-  
   echo "  Uploading layer to s3://${LAYER_BUCKET}/${LAYER_KEY}..."
   aws s3 cp "${LAYER_ZIP}" "s3://${LAYER_BUCKET}/${LAYER_KEY}" --region "${REGION}"
   echo "  ✅ Layer uploaded"
   echo ""
 else
-  echo "⏭️  Step 1: Skipping layer build (--skip-layer)"
+  echo "⏭  Step 1: Skipping layer build (--skip-layer)"
   echo ""
 fi
 
-# --- Step 2: Package Lambda function code ---
+# --- Step 2: Package and upload the function code ---
 echo "📦 Step 2: Packaging Lambda function..."
-
-LAMBDA_ZIP="${SCRIPT_DIR}/lambda/function.zip"
-pushd "${SCRIPT_DIR}/lambda" > /dev/null
-zip -j "${LAMBDA_ZIP}" handler.py
-popd > /dev/null
-echo "  ✅ Function packaged: ${LAMBDA_ZIP}"
+LAMBDA_ZIP="${SCRIPT_DIR}/dist/function.zip"
+mkdir -p "${SCRIPT_DIR}/dist"
+rm -f "${LAMBDA_ZIP}"
+zip -qj "${LAMBDA_ZIP}" "${SCRIPT_DIR}/lambda/handler.py"
+aws s3 cp "${LAMBDA_ZIP}" "s3://${LAYER_BUCKET}/${CODE_KEY}" --region "${REGION}"
+echo "  ✅ Function code uploaded to s3://${LAYER_BUCKET}/${CODE_KEY}"
 echo ""
 
 # --- Step 3: Deploy CloudFormation stack ---
 echo "🚀 Step 3: Deploying CloudFormation stack..."
-
 aws cloudformation deploy \
   --template-file "${SCRIPT_DIR}/template.yaml" \
-  --stack-name "${STACK_NAME}-${ENVIRONMENT}" \
+  --stack-name "${STACK_NAME_PREFIX}-${ENVIRONMENT}" \
   --parameter-overrides \
-    VpcId="${VPC_ID}" \
+    ResourcePrefix="${RESOURCE_PREFIX}" \
+    LayerArtifactBucket="${LAYER_BUCKET}" \
+    LayerArtifactKey="${LAYER_KEY}" \
+    FunctionCodeKey="${CODE_KEY}" \
+    DeployInVpc="${DEPLOY_IN_VPC}" \
     SubnetIds="${SUBNET_IDS}" \
     SecurityGroupId="${SECURITY_GROUP_ID}" \
     S3AccessPointName="${S3_AP_NAME}" \
     S3AccessPointAlias="${S3_AP_ALIAS}" \
+    EnableWriteBack="${ENABLE_WRITE_BACK}" \
     LambdaMemorySize="${LAMBDA_MEMORY}" \
     LambdaTimeout="${LAMBDA_TIMEOUT}" \
+    ReservedConcurrentExecutions="${RESERVED_CONCURRENCY}" \
+    AlarmTopicArn="${ALARM_TOPIC_ARN}" \
     Environment="${ENVIRONMENT}" \
   --capabilities CAPABILITY_NAMED_IAM \
   --region "${REGION}" \
@@ -145,28 +157,15 @@ aws cloudformation deploy \
     Key=Project,Value=fsxn-lakehouse-integrations \
     Key=Vendor,Value=duckdb \
     Key=Environment,Value="${ENVIRONMENT}"
-
 echo "  ✅ CloudFormation stack deployed"
 echo ""
 
-# --- Step 4: Update Lambda function code ---
-echo "📤 Step 4: Updating Lambda function code..."
+FUNCTION_NAME="${RESOURCE_PREFIX}-query-${ENVIRONMENT}"
 
-FUNCTION_NAME="fsxn-duckdb-query-${ENVIRONMENT}"
-aws lambda update-function-code \
-  --function-name "${FUNCTION_NAME}" \
-  --zip-file "fileb://${LAMBDA_ZIP}" \
-  --region "${REGION}" \
-  --output text --query 'FunctionArn'
-
-echo "  ✅ Function code updated"
-echo ""
-
-# --- Step 5: Capture outputs ---
-echo "📤 Step 5: Capturing stack outputs..."
-
+# --- Step 4: Capture outputs ---
+echo "📤 Step 4: Capturing stack outputs..."
 OUTPUTS=$(aws cloudformation describe-stacks \
-  --stack-name "${STACK_NAME}-${ENVIRONMENT}" \
+  --stack-name "${STACK_NAME_PREFIX}-${ENVIRONMENT}" \
   --region "${REGION}" \
   --query 'Stacks[0].Outputs' \
   --output json)
@@ -187,9 +186,8 @@ echo "  FunctionArn:  ${FUNCTION_ARN}"
 echo "  LayerArn:     ${LAYER_ARN}"
 echo ""
 
-# --- Step 6: Test Lambda invocation ---
-echo "🧪 Step 6: Testing Lambda invocation..."
-
+# --- Step 5: Test Lambda invocation ---
+echo "🧪 Step 5: Testing Lambda invocation..."
 TEST_PAYLOAD='{"query": "SELECT version() AS duckdb_version, current_timestamp AS ts"}'
 RESPONSE_FILE="/tmp/duckdb-lambda-test-response.json"
 
@@ -201,7 +199,7 @@ aws lambda invoke \
   "${RESPONSE_FILE}" > /dev/null
 
 echo "  Response:"
-cat "${RESPONSE_FILE}" | jq .
+jq . "${RESPONSE_FILE}"
 rm -f "${RESPONSE_FILE}"
 echo ""
 

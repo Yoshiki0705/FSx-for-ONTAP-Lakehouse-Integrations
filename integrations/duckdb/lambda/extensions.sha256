@@ -1,0 +1,6 @@
+# SHA-256 of the .duckdb_extension.gz files that build_layer.sh --bundle-extensions downloads
+# from https://extensions.duckdb.org/v<version>/<platform>/<name>.duckdb_extension.gz.
+# Columns: DuckDB version, platform, extension name, SHA-256 of the .gz file.
+# Taken on 2026-12-25. A version that is not listed here is downloaded without a hash check.
+2.0.1 linux_arm64 httpfs 8ec5abca653685519743ebb6bc480b693b14860c49bf1bca9603108ae837aadd
+2.0.1 linux_arm64 aws e6b8a90f686cef4754a3defa17f4023bcc33d90873f08a5a3c83a868805dd945
