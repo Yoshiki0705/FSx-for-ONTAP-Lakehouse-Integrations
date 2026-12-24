@@ -12,6 +12,7 @@
 |---|---|---|---|---|---|
 | 「NAS データを最安で検索したい」 | DuckDB Lambda | ゼロコピー | なし (IAM のみ) | 発見 / プロファイリング | ~$0.01 |
 | 「サーバーレス SQL、インフラ不要」 | Athena | ゼロコピー | Glue + Lake Formation | 発見 → キュレーション | ~$0.05 |
+| 「DuckDB 方言のサーバーレス SQL」（プレビュー） | Athena の DuckDB エンジン | ゼロコピー | Glue（プレビューでは Lake Formation 管理のロケーションを読めない） | 発見 → キュレーション | DPU 時間で課金。ここでは見積もっていない（[実測した 1 回](../../integrations/duckdb/docs/ja/README.md#reinvent-2026-以降の-aws-上の-duckdb)） |
 | 「Spark ETL で書き戻しが必要」 | EMR Serverless | ゼロコピー (読み取り) + FSx for ONTAP に書き込み | IAM | Parquet / Iceberg 作成 | ~$0.50 |
 | 「DWH JOIN + エンタープライズガバナンスが必要」 | Redshift Spectrum + Lake Formation | ゼロコピー | Lake Formation (列/行/タグ) | ガバナンス付き分析 | ~$1.50 |
 | 「NAS データで AI（要約、RAG、感情分析）」 | Snowflake External Table + Cortex | ゼロコピー | Snowflake RBAC + Tags | AI 対応 (Cortex AI 即時利用可) | ~$5 |
@@ -117,6 +118,7 @@ FSx for ONTAP (ソース) → S3 AP / DataSync → S3 → Snowflake Managed Iceb
 |---|---|---|---|
 | DuckDB Lambda | $0 | ~$0.00001 | アドホック探索、プロファイリング |
 | Athena | $0 | $5/TB スキャン | サーバーレス SQL、低頻度クエリ |
+| Athena の DuckDB エンジン（プレビュー） | $0 | 東京で 1 DPU 時間あたり 0.35 USD（料金表、2026-12-24）、ミリ秒単位 | DuckDB 方言のサーバーレス SQL。Delta Lake、Hudi、ORC、Lake Formation 管理のロケーションはエンジンバージョン 3 に残す |
 | EMR Serverless | $0 | ~$0.05/ジョブ (小規模) | ETL、Spark ワークロード |
 | Redshift Spectrum | クラスターコスト | $5/TB スキャン | エンタープライズ DWH + ガバナンス |
 | Snowflake | クレジットベース | ~$2/クレジット | マルチクラウド、AI/Cortex |
