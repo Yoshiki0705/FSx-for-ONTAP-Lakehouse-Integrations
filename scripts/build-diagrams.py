@@ -52,50 +52,42 @@ NOTES = [
 def duckdb_routes() -> Diagram:
     """The routes from DuckDB-based tools to data on FSx for ONTAP, as measured 2026-12-24.
 
-    Every edge runs right or down. The local client sits above the file system so that
-    its two edges (direct read, and the Athena extension) both descend into the cloud
-    frame instead of coming back to it.
+    Every edge runs right or down. The user environment sits on the left, outside the
+    cloud frame, and reaches the access point, Athena and S3 Tables from there.
     """
     return Diagram(
         id="duckdb-routes-reinvent-2026",
         name="DuckDB routes",
         title="FSx for ONTAP S3 Access Points と DuckDB の連携経路",
-        grid=Grid(col_pitch=330, row_pitch=190, box_w=270),
+        grid=Grid(col_pitch=345, row_pitch=190, box_w=250),
         nodes=[
-            Node("local", "ユーザー環境<br>(DuckDB 2.0.1)", 0, 0, RESOURCE, icon=CLIENT),
-            Node("fsxn", "Amazon FSx for<br>NetApp ONTAP", 0, 1, icon=FSXN),
-            Node("s3ap", "Amazon S3 Access Points<br>(Internet origin)", 1, 1, RESOURCE, icon=S3AP),
-            Node("athena", "Amazon Athena<br>(DuckDB エンジン / プレビュー)", 2, 1, icon=ATHENA),
-            Node("glue", "AWS Glue Data Catalog<br>(テーブル / リネージ)", 3, 2, icon=GLUE),
-            Node("lambda", "AWS Lambda<br>(DuckDB 2.0.1 / VPC 外)", 2, 3, icon=LAMBDA),
-            Node("s3tables", "Amazon S3 Tables<br>(PutRows)", 3, 3, RESOURCE, icon=S3TABLES),
+            Node("local", "ユーザー環境<br>(DuckDB 2.0.1 / boto3)", 0, 0, RESOURCE, icon=CLIENT),
+            Node("fsxn", "Amazon FSx for<br>NetApp ONTAP", 1, 1, icon=FSXN),
+            Node("s3ap", "Amazon S3<br>Access Points", 2, 1, RESOURCE, icon=S3AP),
+            Node("athena", "Amazon Athena<br>(DuckDB エンジン / プレビュー)", 3, 1, icon=ATHENA),
+            Node("glue", "AWS Glue Data Catalog<br>(テーブル / リネージ)", 4, 2, icon=GLUE),
+            Node("lambda", "AWS Lambda<br>(DuckDB 2.0.1 / VPC 外)", 3, 3, icon=LAMBDA),
+            Node("s3tables", "Amazon S3 Tables<br>(PutRows)", 4, 0, RESOURCE, icon=S3TABLES),
         ],
         edges=[
             Edge("fsxn", "s3ap"),
             Edge("local", "s3ap", "httpfs<br>(S3 API)", exit=(1, 0.5), entry=(0.5, 0), at=0.3),
-            Edge(
-                "local",
-                "athena",
-                "Athena 拡張<br>ATHENA_QUERY()",
-                exit=(1, 0.5),
-                entry=(0.5, 0),
-                at=0.55,
-            ),
+            Edge("local", "athena", "Athena 拡張<br>ATHENA_QUERY()", exit=(1, 0.5), entry=(0.5, 0), at=0.55),
+            Edge("local", "s3tables", "PutRows", exit=(1, 0.5), entry=(0, 0.5), at=0.8),
             Edge("s3ap", "athena", "S3 API"),
             Edge("athena", "glue", "テーブル定義", exit=(1, 0.5), entry=(0.5, 0), at=0.3),
             Edge("s3ap", "lambda", "S3 API", exit=(1, 0.5), entry=(0, 0.5), at=0.5),
-            Edge("lambda", "s3tables", "PutRows"),
         ],
-        groups=[Group("aws_cloud", "AWS Cloud", (0, 3), (1, 3))],
+        groups=[Group("aws_cloud", "AWS Cloud", (1, 4), (0, 3))],
         notes=NOTES,
     )
 
 
 EN = {
     "FSx for ONTAP S3 Access Points と DuckDB の連携経路": "Routes from DuckDB to FSx for ONTAP through S3 Access Points",
-    "ユーザー環境<br>(DuckDB 2.0.1)": "User environment<br>(DuckDB 2.0.1)",
+    "ユーザー環境<br>(DuckDB 2.0.1 / boto3)": "User environment<br>(DuckDB 2.0.1 / boto3)",
     "Amazon FSx for<br>NetApp ONTAP": "Amazon FSx for<br>NetApp ONTAP",
-    "Amazon S3 Access Points<br>(Internet origin)": "Amazon S3 Access Points<br>(Internet origin)",
+    "Amazon S3<br>Access Points": "Amazon S3<br>Access Points",
     "Amazon Athena<br>(DuckDB エンジン / プレビュー)": "Amazon Athena<br>(DuckDB engine / Preview)",
     "AWS Glue Data Catalog<br>(テーブル / リネージ)": "AWS Glue Data Catalog<br>(tables / lineage)",
     "AWS Lambda<br>(DuckDB 2.0.1 / VPC 外)": "AWS Lambda<br>(DuckDB 2.0.1 / outside VPC)",
