@@ -62,7 +62,7 @@ def test_region_missing_is_an_error(monkeypatch):
 def test_secret_uses_credential_chain_without_keys(monkeypatch):
     """The CREATE SECRET text must name the Region endpoint and must not carry any key."""
     monkeypatch.setenv("AWS_REGION", "eu-west-1")
-    monkeypatch.setenv("AWS_ACCESS_KEY_ID", "AKIAEXAMPLEEXAMPLE00")
+    monkeypatch.setenv("AWS_ACCESS_KEY_ID", "test-key-id-not-a-real-key")
     statements = []
 
     class Recorder:
@@ -74,6 +74,6 @@ def test_secret_uses_credential_chain_without_keys(monkeypatch):
     sql = statements[0]
     assert "PROVIDER credential_chain" in sql
     assert "s3.eu-west-1.amazonaws.com" in sql
-    assert "AKIA" not in sql
+    assert "test-key-id-not-a-real-key" not in sql
     # A second call inside the refresh window does not create the secret again.
     assert handler._refresh_secret(Recorder()) is False
