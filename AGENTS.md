@@ -22,6 +22,8 @@ for f in cfn-params/*.json shared/params/*.json; do python3 -c "import json; jso
 ./scripts/preflight-check.sh --integration athena
 ```
 
+Before reporting a change as done, see [`docs/agent/verification.md`](docs/agent/verification.md): which check exercises each kind of change, and what it does not show.
+
 ## Coding Conventions
 
 - Python 3.12 for Lambda functions (arm64 preferred)
