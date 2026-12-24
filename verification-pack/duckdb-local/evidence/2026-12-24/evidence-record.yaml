@@ -1,0 +1,133 @@
+# Verification Evidence Record
+# DuckDB 2.0.1 in AWS Lambda (python3.12, arm64) on an Amazon FSx for NetApp ONTAP S3 Access Point
+# Run on a disposable volume and access point; existing resources were left untouched.
+test_id: "DUCKDB-LAMBDA-002"
+date_tested: "2026-12-24"
+tester: ""  # role: Storage/Analytics verification (public-output: no personal name)
+
+# Infrastructure (resource IDs masked per this pack's convention)
+region: "ap-northeast-1"
+fsxn_file_system_id: "fs-0EXAMPLE1111aaaaa"   # existing file system, reused
+fsxn_deployment_type: "not retrieved in this run"
+fsxn_throughput_capacity_mbps: "not retrieved in this run"
+ontap_version: "not retrieved in this run"    # the Amazon FSx API does not return it
+svm_id: "svm-0EXAMPLE5555eeeee"               # existing SVM, reused (a different SVM has a native S3 server and cannot host the access point)
+svm_ad_joined: "not retrieved in this run"
+volume_id: "fsvol-0EXAMPLE6666fffff"          # DISPOSABLE volume, created and deleted this run
+volume_name: "dd26l_vol"
+volume_junction_path: "/dd26l"
+volume_size_mb: 1024
+volume_security_style: "UNIX"                 # set at creation
+volume_tiering_policy: "NONE"                 # set at creation
+
+# Access Point Configuration
+ap_name: "dd26l-ap"                           # DISPOSABLE AP, created and deleted this run
+ap_alias: "dd26l-ap-EXAMPLEaliassuffix-ext-s3alias"
+ap_network_origin: "INTERNET"
+ap_file_system_user_type: "UNIX"
+ap_file_system_user_name: "root"
+
+# Lambda configuration (function, layers and role were deleted at teardown)
+lambda:
+  runtime: "python3.12"
+  architecture: "arm64"
+  memory_mb: 1024
+  timeout_s: 120
+  vpc_attached: false                         # internet-origin access point; see networking note in AGENTS.md
+  handler: "integrations/duckdb/lambda/handler.py, unchanged"
+  layer: "DuckDB 2.0.1 wheel (cp312 abi3, manylinux_2_28_aarch64, 22 MB zip) unzipped into python/; built without Docker"
+  execution_role_permissions: "AWSLambdaBasicExecutionRole + s3:GetObject/PutObject/DeleteObject/ListBucket/GetBucketLocation on the access point ARN and a control bucket"
+  credentials: "handler.py reads AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY / AWS_SESSION_TOKEN from the environment and sets s3_access_key_id etc.; s3_url_style=path; s3_endpoint=s3.ap-northeast-1.amazonaws.com"
+  extension_handling: "INSTALL httpfs; LOAD httpfs at connection setup, home_directory=/tmp"
+
+# Test dataset (generated this run)
+dataset_format: "Parquet"
+dataset_compression: "Snappy"
+file_count: 1
+total_dataset_size_bytes: 144340
+row_count: 10000
+columns: ["id", "event_time", "category", "region", "amount", "count", "flag"]
+dataset_sha256: "860ee43374607e1f393e2febc61981797051088d9248007a286b7ffcff6691ad"
+
+# Functional test results
+functional_tests:
+  - test: "PutObject of the Parquet file to the access point alias (AWS CLI)"
+    result: "PASS"
+    details: "144,340-byte object listed back with the same size"
+  - test: "SELECT version() in Lambda"
+    result: "PASS"
+    details: "v2.0.1"
+  - test: "INSTALL httpfs; LOAD httpfs at runtime in Lambda (DuckDB 2.0.1)"
+    result: "PASS"
+    details: "duckdb_extensions() reports installed and loaded, install_path /tmp/.duckdb/extensions/v2.0.1/linux_arm64/httpfs.duckdb_extension"
+  - test: "read_parquet GROUP BY over the access point alias"
+    result: "PASS"
+    details: "Same result as the reference computed from the source data and as the control bucket"
+  - test: "COPY (SELECT ... WHERE flag) TO 's3://<alias>/out/flagged.parquet' (FORMAT parquet)"
+    result: "PASS"
+    details: "COPY reported 5,000 rows; object listed with 56,624 bytes; read back 5,000 rows, SUM(amount) 2495000.0"
+  - test: "Same read and write against an ordinary S3 control bucket"
+    result: "PASS"
+    details: "Identical aggregation result; written object also 56,624 bytes"
+  - test: "DuckDB 1.1.3 wheel (manylinux2014 aarch64) as the layer, same handler"
+    result: "FAIL"
+    details: "INSTALL httpfs returned HTTP 404 for v1.1.3/linux_arm64_gcc4/httpfs.duckdb_extension.gz, 2 of 2 invocations on 2026-12-24; no query ran. DuckDB 2.0.1 is the tested version"
+
+query_results:
+  group_by:
+    query: "SELECT region, COUNT(*) AS cnt, ROUND(SUM(amount),2) AS total FROM read_parquet('s3://<alias>/data/data.parquet') WHERE flag = true GROUP BY region ORDER BY region"
+    result:
+      - { region: "ap-northeast-1", cnt: 1667, total: 831666.0 }
+      - { region: "eu-west-1",      cnt: 1666, total: 831334.0 }
+      - { region: "us-east-1",      cnt: 1667, total: 832000.0 }
+    reference:
+      - { region: "ap-northeast-1", cnt: 1667, total: 831666.0 }
+      - { region: "eu-west-1",      cnt: 1666, total: 831334.0 }
+      - { region: "us-east-1",      cnt: 1667, total: 832000.0 }
+    matches_source: true
+
+# Timings (single invocations; small, cache-resident file; not production-scale)
+benchmark:
+  cold_start_access_point:
+    runs: 3
+    duration_ms: [1523.24, 1530.15, 1646.65]
+    init_duration_ms: [472.96, 388.82, 477.41]
+    connection_setup_ms: [1216.78, 1171.76, 1256.46]   # handler init_time_ms: INSTALL + LOAD httpfs + settings
+    query_ms: [302.82, 354.42, 386.96]
+  cold_start_control_bucket:
+    runs: 2
+    duration_ms: [1339.21, 1272.52]
+    init_duration_ms: [467.13, 356.99]
+    connection_setup_ms: [1215.33, 1157.69]
+    query_ms: [120.74, 111.89]
+  warm_query_ms:
+    access_point: [167.81, 50.86, 49.80]
+    control_bucket: [53.40, 17.61, 16.13]
+  write_back_copy_ms:
+    access_point: 113.14
+    control_bucket: 55.26
+  read_back_ms:
+    access_point: 116.65
+  max_memory_used_mb: 185      # of 1024 configured; 185 in 4 of 5 reports with the 2.0.1 layer (the fifth said 184)
+  notes: "The first warm query after a cold start was slower than the next two on the access point (168 vs about 50 ms); warm samples are 3 per target. The control and access point runs were separate invocations, not interleaved."
+
+# Verification level
+current_level: "Functional Verified"
+scope: "DuckDB 2.0.1 in Lambda (outside the VPC) reading and writing one small Parquet file through an internet-origin access point, with a control bucket"
+out_of_scope:
+  - "Lambda attached to a VPC (NAT Gateway, or VPC-scoped access point); template.yaml was not deployed"
+  - "Bundling the httpfs extension in the layer (no runtime download)"
+  - "Docker path of integrations/duckdb/lambda/build_layer.sh"
+  - "Files larger than 144 KB, concurrency, provisioned concurrency"
+  - "CloudTrail data events and negative (denied-access) tests"
+
+known_limitations:
+  - "Each cold start downloads httpfs from the DuckDB extension repository, so the function needs outbound internet access and depends on that repository being reachable."
+  - "Timings are single invocations on a 144 KB file; the access point versus control difference (about 50 versus about 16 ms warm) was not repeated at larger sizes."
+
+# Teardown (this run created only disposable resources; existing resources untouched)
+teardown:
+  disposable_created: ["Lambda function", "2 Lambda layer versions (DuckDB 2.0.1, 1.1.3)", "IAM role with 1 inline policy", "CloudWatch log group", "control S3 bucket", "dd26l_vol volume", "dd26l-ap access point"]
+  teardown_order: ["Lambda function", "layer versions", "log group", "IAM role", "objects in access point and control bucket", "control bucket", "access point (Amazon FSx detach-and-delete API)", "volume"]
+  existing_untouched: ["file system", "8 existing S3 Access Points", "35 existing volumes"]
+  result: "All disposable resources were deleted and confirmed absent with describe/get calls; the file system settings, the 8 access points and all 35 volumes present before the run were still present afterwards"
