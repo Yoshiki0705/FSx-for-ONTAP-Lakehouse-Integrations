@@ -19,8 +19,8 @@ DuckDB is an in-process SQL OLAP database — think "SQLite for analytics." It r
 **Key characteristics:**
 - **In-process**: Runs inside Lambda, your laptop, or any compute — no separate DB server
 - **Columnar**: Optimized for analytical queries (aggregations, scans, JOINs)
-- **Parquet-native**: Reads Parquet files directly from S3 with predicate pushdown
-- **Zero-copy**: No ETL needed — query files where they are
+- **Parquet**: DuckDB documents partial reads with HTTP range requests; bytes read here were not measured
+- **No load step**: Query files where they are; the bytes still travel over the network to the process that runs DuckDB
 
 ![DuckDB Web Shell](../../docs/images/duckdb-web-shell.png)
 *DuckDB Web Shell — Try SQL queries in your browser at [shell.duckdb.org](https://shell.duckdb.org)*
@@ -65,9 +65,19 @@ Lambda (arm64, Python 3.12)          Local / EC2
 
 The 2026-05-23 times (single runs, file size and repetitions not recorded): `COUNT(*)` on 10,000 rows 628 ms, on 5,000,000 rows 779 ms; `GROUP BY` 1,233 ms; window function 1,007 ms; `COPY ... TO` Parquet 304 ms. A `COUNT(*)` on a Parquet file can be answered from file metadata, so the 5,000,000-row figure does not show scan speed. Evidence: [`duckdb-local/evidence/2026-05-23`](../../verification-pack/duckdb-local/evidence/2026-05-23/evidence-record.yaml). The 2026-12-24 run is the one on DuckDB 2.0.1; the earlier version number applies only to the first run.
 
+**S3 calls.** DuckDB's `httpfs` extension issues these calls against an access point alias. The middle two columns are documentation; the last column is what these runs showed. No request log was captured, so the calls themselves were not observed.
+
+| DuckDB operation | S3 calls ([DuckDB documentation](https://duckdb.org/docs/2.0/core_extensions/httpfs/s3api.html), read 2026-12-25) | FSx for ONTAP access points ([AWS documentation](https://docs.aws.amazon.com/fsx/latest/ONTAPGuide/access-points-for-fsxn-object-api-support.html), read 2026-12-25) | Observed here (2026-12-24) |
+|---|---|---|---|
+| `read_parquet`, CSV read | `GET` with HTTP range requests; the DuckDB troubleshooting tip names an HTTP `HEAD` error, so `HEAD` is also issued | `GetObject`, `HeadObject` supported | Read succeeded |
+| `glob()`, wildcard path | `ListObjectsV2` | Supported | `glob` succeeded |
+| `COPY ... TO` | Multipart upload (`CreateMultipartUpload`, `UploadPart`, `CompleteMultipartUpload`); an existence check on the target whose calls the documentation does not name | Supported; uploads up to 50 GiB | Write and read-back succeeded |
+
+AWS lists conditional writes, object versioning, Object Lock and object lifecycle as not supported on these access points, so DuckDB features that rely on them are unavailable.
+
 ## Lambda Verification (DuckDB 2.0.1)
 
-Run on 2026-12-24 in ap-northeast-1: Lambda (python3.12, arm64, 1024 MB, **outside the VPC**) with a DuckDB 2.0.1 layer, reading and writing a disposable volume through an internet-origin access point (FSx for ONTAP S3 Access Points, UNIX user `root`). The unchanged `lambda/handler.py` was used. The same query ran against an ordinary S3 bucket as a control. The data was one Snappy Parquet file (10,000 rows, 144,340 bytes). All times are single runs on that file, not production-scale numbers.
+Run on 2026-12-24 in ap-northeast-1: Lambda (python3.12, arm64, 1024 MB, **outside the VPC**) with a DuckDB 2.0.1 layer, reading and writing a disposable volume through an internet-origin access point (FSx for ONTAP S3 Access Points, UNIX user `root`; a disposable volume only, not a choice for data you care about, see [identity and network](../../docs/en/duckdb-design-and-operations.md#identity-and-network)). The unchanged `lambda/handler.py` was used. The same query ran against an ordinary S3 bucket as a control. The data was one Snappy Parquet file (10,000 rows, 144,340 bytes). All times are single runs on that file, not production-scale numbers.
 
 | Item | Result |
 |---|---|
@@ -107,6 +117,21 @@ One run on 2026-12-24 in `ap-northeast-1` (one 144 KB Parquet file, a disposable
 | Athena DuckDB engine | `SELECT` on a Glue table, `CREATE TABLE AS`, `INSERT INTO`, `COPY ... TO`, Iceberg `CREATE`/`INSERT`/`UPDATE`/`DELETE` | Succeeded; Athena engine version 3 read the written data |
 | DuckDB 2.0.1 + Athena extension | `ATTACH` a DuckDB workgroup, `SELECT`, `ATHENA_QUERY()`, `INSERT INTO` | Succeeded |
 
+Syntax of the Athena extension as published in the [AWS announcement post](https://dev.to/aws/duckdb-meet-amazon-athena-2lj4) (read 2026-12-25). The exact statements this repository's run used are not recorded.
+
+```sql
+CREATE EXTENSION REPOSITORY IF NOT EXISTS aws.amazon.com;
+INSTALL athena FROM aws.amazon.com;
+LOAD athena FROM aws.amazon.com;
+INSTALL AND LOAD aws;
+ATTACH 'arn:aws:athena' AS ath (TYPE athena, Region '<region>', WorkGroup '<duckdb-workgroup>');
+SELECT ... FROM ath.<database>.<table>;
+-- Run an aggregation in Athena and join only its result with a local file:
+SELECT ... FROM ATHENA_QUERY('ath', '<sql>') AS a JOIN 'local.csv' USING (<key>);
+```
+
+The extension reads credentials from the default AWS credential chain of the machine that runs DuckDB, so that principal needs Athena query permissions, read access to the data and write access to the query results location. The query is billed as an Athena DuckDB-engine query. How DuckDB reaches a table through each route is in [table formats and maintenance](../../docs/en/duckdb-design-and-operations.md#table-formats-and-maintenance).
+
 How to choose between the routes:
 
 | If you want | Use | Constraint |
@@ -129,6 +154,8 @@ python notebooks/01_local_queries.py --ap-alias <your-ap-alias>
 ./deploy.sh
 python scripts/validate_connectivity.py
 ```
+
+`deploy.sh` needs Docker to build the layer; the layer that was tested was built without Docker with `build_layer.sh`. Teardown: `scripts/cleanup.sh`; delete the layer bucket separately. Not run: the Docker path and `deploy.sh` itself.
 
 ## Directory Structure
 

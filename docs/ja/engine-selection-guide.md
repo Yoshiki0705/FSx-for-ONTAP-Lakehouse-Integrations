@@ -10,9 +10,9 @@
 
 | 主要な質問 | 推奨エンジン | アクセスパターン | ガバナンス | AI 対応度 | PoC コスト (1日) |
 |---|---|---|---|---|---|
-| 「NAS データを最安で検索したい」 | DuckDB Lambda | ゼロコピー | IAM ロール、アクセスポイントポリシー、ファイルシステムユーザー。列・行の制御はなし | 発見 / プロファイリング | ~$0.01 |
+| 「NAS データを最安で検索したい」 | DuckDB Lambda | ロード不要 | IAM ロール、アクセスポイントポリシー、ファイルシステムユーザー。列・行の制御はなし | 発見 / プロファイリング | ~$0.01 |
 | 「サーバーレス SQL、インフラ不要」 | Athena | ゼロコピー | Glue + Lake Formation | 発見 → キュレーション | ~$0.05 |
-| 「DuckDB 方言のサーバーレス SQL」（プレビュー） | Athena の DuckDB エンジン | ゼロコピー | Glue（プレビューでは Lake Formation 管理のロケーションを読めない） | 発見 → キュレーション | DPU ミリ秒で課金。[DuckDB エンジンのクエリ費用の見積もり](#duckdb-エンジンのクエリ費用の見積もり)と[実測した 1 回](../../integrations/duckdb/docs/ja/README.md#reinvent-2026-以降の-aws-上の-duckdb)を参照 |
+| 「DuckDB 方言のサーバーレス SQL」（プレビュー） | Athena の DuckDB エンジン | ロード不要 | Glue（プレビューでは Lake Formation 管理のロケーションを読めない） | 発見 → キュレーション | DPU ミリ秒で課金。[DuckDB エンジンのクエリ費用の見積もり](#duckdb-エンジンのクエリ費用の見積もり)と[実測した 1 回](../../integrations/duckdb/docs/ja/README.md#reinvent-2026-以降の-aws-上の-duckdb)を参照 |
 | 「Spark ETL で書き戻しが必要」 | EMR Serverless | ゼロコピー (読み取り) + FSx for ONTAP に書き込み | IAM | Parquet / Iceberg 作成 | ~$0.50 |
 | 「DWH JOIN + エンタープライズガバナンスが必要」 | Redshift Spectrum + Lake Formation | ゼロコピー | Lake Formation (列/行/タグ) | ガバナンス付き分析 | ~$1.50 |
 | 「NAS データで AI（要約、RAG、感情分析）」 | Snowflake External Table + Cortex | ゼロコピー | Snowflake RBAC + Tags | AI 対応 (Cortex AI 即時利用可) | ~$5 |
@@ -99,7 +99,7 @@ FSx for ONTAP S3 Access Points は条件付き書き込み (`If-None-Match`) を
 
 ### Iceberg のフォーマットバージョン
 
-Athena は Iceberg v2 のテーブルを作ります（[AWS ドキュメント](https://docs.aws.amazon.com/athena/latest/ug/querying-iceberg-creating-tables.html)）。Iceberg v3 は position delete ファイルを deletion vector に置き換えます（[Iceberg 仕様](https://iceberg.apache.org/spec/)）。AWS は、Athena が v3 のテーブルを読み書きできないこと、v2 から v3 へのアップグレードが一方向であることを記載しています（[AWS 規範ガイダンス、2026-12-25 に確認](https://docs.aws.amazon.com/prescriptive-guidance/latest/apache-iceberg-on-aws/working-with-iceberg-tables-by-using-athena-sql-queries.html)）。エンジンバージョン 3 は、DuckDB エンジンが書いたテーブルに `OPTIMIZE` と `VACUUM` を実行できるエンジンでもあります。エンジンバージョン 3 が読む、またはメンテナンスするテーブルは、format-version 2 のままにしてください。このリポジトリは v2 だけを試しました。未実施: アクセスポイント上の v3 テーブル、v3 に対する DuckDB エンジン、v3 に対する DuckDB 2.0.1 の `iceberg` 拡張。
+Athena のエンジンバージョン 3 は Iceberg v2 のテーブルを作ります（[AWS ドキュメント](https://docs.aws.amazon.com/athena/latest/ug/querying-iceberg-creating-tables.html)）。Iceberg v3 は position delete ファイルを deletion vector に置き換えます（[Iceberg 仕様](https://iceberg.apache.org/spec/)）。AWS は、エンジンバージョン 3 が v3 のテーブルを読み書きできないこと、v2 から v3 へのアップグレードが一方向であることを記載しています（[AWS 規範ガイダンス、2026-12-25 に確認](https://docs.aws.amazon.com/prescriptive-guidance/latest/apache-iceberg-on-aws/working-with-iceberg-tables-by-using-athena-sql-queries.html)）。AWS の発表記事は、DuckDB エンジンが v3 を読み書きできると述べています（[記事、2026-12-25 に確認](https://dev.to/aws/duckdb-meet-amazon-athena-2lj4)）。この 2 つは別のエンジンについての記述で、このリポジトリはどちらも試していません。エンジンバージョン 3 は、DuckDB エンジンが書いたテーブルに `OPTIMIZE` と `VACUUM` を実行できるエンジンでもあります。エンジンバージョン 3 が読む、またはメンテナンスする必要があるテーブルは、format-version 2 のままにしてください。このリポジトリは v2 だけを試しました。未実施: アクセスポイント上の v3 テーブル、v3 に対する DuckDB エンジン、v3 に対する DuckDB 2.0.1 の `iceberg` 拡張。
 
 ### このリポジトリで使う名前
 
@@ -143,7 +143,7 @@ DuckDB Lambda のクエリ単価は、arm64 の Lambda の GB 秒単価にリク
 
 ### DuckDB エンジンのクエリ費用の見積もり
 
-費用 = 使用した DPU × 実行秒 × 0.35 ÷ 3,600（最小 100 ミリ秒。[Athena の料金](https://aws.amazon.com/athena/pricing/)、2026-12-25 に確認）。Athena はワークグループの DPU の範囲の中で計算サイズを選ぶため、テーブルのレイアウトで請求額が変わります。公開されている 1 件の測定（東京、TPC-DS SF10 の Iceberg v2 テーブル、[出典](https://nttdocomo-developers.jp/entry/2026/12/24/090000_14)、2026-12-25 に確認。ここでは再現していません）では、コンパクション前（データファイル 1,498、delete ファイル 51,875）に 12 DPU で約 100 秒、1 クエリ約 0.116 USD でした。`OPTIMIZE ... REWRITE DATA USING BIN_PACK` の後は 1.5〜1.9 秒、約 0.00008 USD でした。同じクエリのエンジンバージョン 3 は、スキャン量で 0.00005〜0.0004 USD でした。このリポジトリはこれらの数値を測っていません。このリポジトリの実行では DPU の値が返らなかったためです（[運用ページ](duckdb-design-and-operations.md#コストと制御)を参照）。
+費用 = 使用した DPU × 実行秒 × 0.35 ÷ 3,600（最小 100 ミリ秒。[Athena の料金](https://aws.amazon.com/athena/pricing/)、2026-12-25 に確認）。Athena はワークグループの DPU の範囲の中で計算サイズを選ぶため、テーブルのレイアウトで請求額が変わります。公開されている 1 件の測定（東京、TPC-DS SF10 の Iceberg v2 テーブル、[出典](https://nttdocomo-developers.jp/entry/2026/12/24/090000_14)、2026-12-25 に確認。ここでは再現していません）では、コンパクション前（データファイル 1,498、delete ファイル 51,875）に 12 DPU で約 100 秒、1 クエリ約 0.116 USD でした。`OPTIMIZE ... REWRITE DATA USING BIN_PACK` の後は 1.5〜1.9 秒、約 0.00008 USD でした。出典は、コンパクション後は 1 クエリあたり 1 DPU 秒未満と報告しているため、式では約 0.0001 USD 以下になります。0.00008 USD は出典の数字です。同じクエリのエンジンバージョン 3 は、スキャン量で 0.00005〜0.0004 USD でした。このリポジトリはこれらの数値を測っていません。このリポジトリの実行では DPU の値が返らなかったためです（[運用ページ](duckdb-design-and-operations.md#コストと制御)を参照）。
 
 詳細なコストモデリングは [コスト見積もり](../adoption-guide/cost-estimation-ja.md) を参照。
 

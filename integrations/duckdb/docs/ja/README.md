@@ -19,8 +19,8 @@ DuckDB は、プロセス内で動く SQL の OLAP データベースです（�
 **主な性質:**
 - **インプロセス**: Lambda、ノート PC、任意の計算環境の中で動き、別のデータベースサーバーは不要
 - **列指向**: 分析クエリ（集計、スキャン、JOIN）に最適化
-- **Parquet ネイティブ**: S3 から Parquet を直接読み、述語プッシュダウンを使う
-- **ゼロコピー**: ETL なしで、ファイルがある場所のままクエリする
+- **Parquet**: DuckDB は HTTP の Range リクエストによる部分読み取りを文書化している。ここで読んだバイト数は測っていない
+- **ロード不要**: ファイルがある場所のままクエリする。ただしバイトは、DuckDB を動かすプロセスまでネットワークを通る
 
 ![DuckDB Web Shell](../../../../docs/images/duckdb-web-shell.png)
 *DuckDB Web Shell: [shell.duckdb.org](https://shell.duckdb.org) でブラウザから SQL を試せます*
@@ -65,9 +65,19 @@ Lambda (arm64, Python 3.12)          ローカル / EC2
 
 2026-05-23 の時間（単発の実行。ファイルサイズと繰り返し回数は記録なし）: `COUNT(*)` は 10,000 行で 628 ms、5,000,000 行で 779 ms。`GROUP BY` は 1,233 ms、ウィンドウ関数は 1,007 ms、`COPY ... TO` の Parquet は 304 ms。Parquet の `COUNT(*)` はファイルのメタデータから答えられることがあるため、5,000,000 行の値はスキャン速度を示しません。証跡: [`duckdb-local/evidence/2026-05-23`](../../../../verification-pack/duckdb-local/evidence/2026-05-23/evidence-record.yaml)。DuckDB 2.0.1 の実行は 2026-12-24 のもので、古いバージョン番号は最初の実行にだけ当てはまります。
 
+**S3 呼び出し。** DuckDB の `httpfs` 拡張がアクセスポイントのエイリアスに発行する呼び出しです。中央の 2 列は文書の記述で、最後の列がこれらの実行で分かったことです。リクエストログは取得していないため、呼び出し自体は観測していません。
+
+| DuckDB の操作 | S3 の呼び出し（[DuckDB ドキュメント](https://duckdb.org/docs/2.0/core_extensions/httpfs/s3api.html)、2026-12-25 に確認） | FSx for ONTAP のアクセスポイント（[AWS ドキュメント](https://docs.aws.amazon.com/fsx/latest/ONTAPGuide/access-points-for-fsxn-object-api-support.html)、2026-12-25 に確認） | ここでの実行（2026-12-24） |
+|---|---|---|---|
+| `read_parquet`、CSV の読み取り | HTTP の Range リクエストを付けた `GET`。DuckDB のトラブルシューティングのヒントが HTTP `HEAD` のエラーに触れているため、`HEAD` も発行する | `GetObject`、`HeadObject` はサポート | 読み取りは成功 |
+| `glob()`、ワイルドカードのパス | `ListObjectsV2` | サポート | `glob` は成功 |
+| `COPY ... TO` | マルチパートアップロード（`CreateMultipartUpload`、`UploadPart`、`CompleteMultipartUpload`）と、書き込み先の存在確認（ドキュメントは呼び出しを名指ししていない） | サポート。アップロードは 50 GiB まで | 書き込みと読み戻しは成功 |
+
+AWS は、条件付き書き込み、オブジェクトのバージョニング、Object Lock、オブジェクトのライフサイクルを、これらのアクセスポイントで未サポートと記載しています。これらに依存する DuckDB の機能は使えません。
+
 ## Lambda 上での DuckDB 2.0.1 の検証結果
 
-2026-12-24 に ap-northeast-1 で実行。DuckDB 2.0.1 のレイヤーを付けた Lambda（python3.12、arm64、1024 MB、**VPC の外**）から、使い捨てボリュームを internet-origin のアクセスポイント（FSx for ONTAP S3 Access Points、UNIX ユーザー `root`）経由で読み書きしました。`lambda/handler.py` は変更せずに使用しています。同じクエリを通常の S3 バケット（対照）でも実行しました。データは Snappy 圧縮の Parquet ファイル 1 つ（10,000 行、144,340 バイト）です。時間はすべてこのファイルに対する単発の実行で、本番規模の数値ではありません。
+2026-12-24 に ap-northeast-1 で実行。DuckDB 2.0.1 のレイヤーを付けた Lambda（python3.12、arm64、1024 MB、**VPC の外**）から、使い捨てボリュームを internet-origin のアクセスポイント（FSx for ONTAP S3 Access Points、UNIX ユーザー `root`。使い捨てボリュームだけの選択で、大切なデータには使わない。[アイデンティティとネットワーク](../../../../docs/ja/duckdb-design-and-operations.md#アイデンティティとネットワーク)を参照）経由で読み書きしました。`lambda/handler.py` は変更せずに使用しています。同じクエリを通常の S3 バケット（対照）でも実行しました。データは Snappy 圧縮の Parquet ファイル 1 つ（10,000 行、144,340 バイト）です。時間はすべてこのファイルに対する単発の実行で、本番規模の数値ではありません。
 
 | 項目 | 結果 |
 |---|---|
@@ -107,6 +117,21 @@ Lambda (arm64, Python 3.12)          ローカル / EC2
 | Athena の DuckDB エンジン | Glue テーブルへの `SELECT`、`CREATE TABLE AS`、`INSERT INTO`、`COPY ... TO`、Iceberg の `CREATE`/`INSERT`/`UPDATE`/`DELETE` | 成功。書いたデータを Athena エンジンバージョン 3 が読めた |
 | DuckDB 2.0.1 + Athena 拡張 | DuckDB ワークグループへの `ATTACH`、`SELECT`、`ATHENA_QUERY()`、`INSERT INTO` | 成功 |
 
+[AWS の発表記事](https://dev.to/aws/duckdb-meet-amazon-athena-2lj4)（2026-12-25 に確認）が公開している Athena 拡張の構文です。このリポジトリの実行が使った文そのものは記録していません。
+
+```sql
+CREATE EXTENSION REPOSITORY IF NOT EXISTS aws.amazon.com;
+INSTALL athena FROM aws.amazon.com;
+LOAD athena FROM aws.amazon.com;
+INSTALL AND LOAD aws;
+ATTACH 'arn:aws:athena' AS ath (TYPE athena, Region '<region>', WorkGroup '<duckdb-workgroup>');
+SELECT ... FROM ath.<database>.<table>;
+-- 集計を Athena で実行し、その結果だけをローカルのファイルと結合する:
+SELECT ... FROM ATHENA_QUERY('ath', '<sql>') AS a JOIN 'local.csv' USING (<key>);
+```
+
+この拡張は、DuckDB を動かすマシンの既定の AWS 認証情報チェーンから認証情報を読みます。そのプリンシパルには、Athena のクエリ権限、データの読み取り権限、クエリ結果の保存先への書き込み権限が必要です。クエリは Athena の DuckDB エンジンのクエリとして課金されます。経路ごとの DuckDB のテーブルへの到達方法は、[テーブル形式とメンテナンス](../../../../docs/ja/duckdb-design-and-operations.md#テーブル形式とメンテナンス)にあります。
+
 経路の選び方です。
 
 | 目的 | 使うもの | 制約 |
@@ -129,6 +154,8 @@ python notebooks/01_local_queries.py --ap-alias <your-ap-alias>
 ./deploy.sh
 python scripts/validate_connectivity.py
 ```
+
+`deploy.sh` はレイヤーのビルドに Docker を使います。テスト済みのレイヤーは、Docker なしの `build_layer.sh` で作りました。後片付けは `scripts/cleanup.sh` で行い、レイヤー用のバケットは別に削除します。未実行: Docker の経路と `deploy.sh` そのもの。
 
 ## ディレクトリ構成
 
