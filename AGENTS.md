@@ -126,6 +126,8 @@ Enforced by pre-commit hooks (`.githooks/pre-commit`) and CI workflows:
 
 ## Project-Specific Technical Knowledge
 
+Before writing a spec, limit or performance figure for FSx for ONTAP, or reporting a condition as unconfirmed or undocumented, read the AWS [Quotas](https://docs.aws.amazon.com/fsx/latest/ONTAPGuide/limits.html) and [Performance](https://docs.aws.amazon.com/fsx/latest/ONTAPGuide/performance.html) pages in full. Hub notes and past records do not replace them. Procedure: [`docs/agent/primary-sources.md`](docs/agent/primary-sources.md).
+
 ### SSM Domain Join — Correct Pattern (verified failure)
 
 When joining Windows EC2 to AD via CloudFormation:
