@@ -19,12 +19,6 @@ ap_name: "dd26-tmp-ap"                        # DISPOSABLE access point, created
 ap_network_origin: "INTERNET"
 ap_file_system_user_type: "UNIX"
 ap_file_system_user_name: "root"
-# First attempt, recorded because it will recur
-first_attempt:
-  svm: "another existing SVM"
-  result: "access point creation FAILED"
-  reason: "an ONTAP object storage server already exists on that SVM (the structural conflict described in AGENTS.md)"
-  action: "deleted the failed attachment and the volume, repeated on an SVM with no native S3 server"
 # Test dataset (generated this run)
 dataset_format: "Parquet"
 dataset_compression: "Snappy"
@@ -100,6 +94,7 @@ out_of_scope:
   - "VPC-origin access points, Lake Formation-managed locations, Delta Lake, Hudi, partition projection (documented as unsupported by the DuckDB engine; not tried)"
   - "CloudTrail data events and negative tests"
 known_limitations:
+  - "An SVM with a native ONTAP object storage server cannot host an S3 access point; use another SVM"
   - "Preview service; AWS documentation advises production workloads to stay on engine version 3 until general availability (planned for 2027)"
   - "Query results of the DuckDB engine are managed by Athena (24 hours); results are not written back to the volume"
   - "One statement per query; session statements such as SET, ATTACH, INSTALL are not supported inside the engine"
