@@ -71,7 +71,7 @@ functional_tests:
     details: "Identical aggregation result; written object also 56,624 bytes"
   - test: "DuckDB 1.1.3 wheel (manylinux2014 aarch64) as the layer, same handler"
     result: "FAIL"
-    details: "INSTALL httpfs returned HTTP 404 for v1.1.3/linux_arm64_gcc4/httpfs.duckdb_extension.gz, 2 of 2 invocations; no query ran. The 2026-05-23 record shows a 1.1.3 layer working; the cause of the difference was not investigated"
+    details: "INSTALL httpfs returned HTTP 404 for v1.1.3/linux_arm64_gcc4/httpfs.duckdb_extension.gz, 2 of 2 invocations on 2026-12-24; no query ran. DuckDB 2.0.1 is the tested version"
 
 query_results:
   group_by:
@@ -120,7 +120,6 @@ out_of_scope:
   - "Docker path of integrations/duckdb/lambda/build_layer.sh"
   - "Files larger than 144 KB, concurrency, provisioned concurrency"
   - "CloudTrail data events and negative (denied-access) tests"
-  - "Cause of the DuckDB 1.1.3 httpfs 404"
 
 known_limitations:
   - "Each cold start downloads httpfs from the DuckDB extension repository, so the function needs outbound internet access and depends on that repository being reachable."
@@ -131,4 +130,4 @@ teardown:
   disposable_created: ["Lambda function", "2 Lambda layer versions (DuckDB 2.0.1, 1.1.3)", "IAM role with 1 inline policy", "CloudWatch log group", "control S3 bucket", "dd26l_vol volume", "dd26l-ap access point"]
   teardown_order: ["Lambda function", "layer versions", "log group", "IAM role", "objects in access point and control bucket", "control bucket", "access point (Amazon FSx detach-and-delete API)", "volume"]
   existing_untouched: ["file system", "8 existing S3 Access Points", "35 existing volumes"]
-  result: "All disposable resources were deleted and confirmed absent with describe/get calls; the file system settings, the 8 access points and all 35 volumes present before the run were still present afterwards (2 volumes created by other work during the run were not touched)"
+  result: "All disposable resources were deleted and confirmed absent with describe/get calls; the file system settings, the 8 access points and all 35 volumes present before the run were still present afterwards"

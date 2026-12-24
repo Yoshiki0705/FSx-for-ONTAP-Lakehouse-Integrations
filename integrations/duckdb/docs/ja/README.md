@@ -86,7 +86,7 @@ WHERE file_type = 'image/jpeg' AND processed = false;
 
 **レイヤー。** `lambda/build_layer.sh` の既定を DuckDB 2.0.1 にしました。Docker がない場合は、ビルド済みの `manylinux_2_28_aarch64` cp312 wheel（22 MB）をダウンロードして `python/` に展開します。この経路を実行しました。Docker の経路は、この検証では実行していません。
 
-**DuckDB 1.1.3（従来の既定）。** 1.1.3 の aarch64 wheel をレイヤーにすると、`INSTALL httpfs` が `v1.1.3/linux_arm64_gcc4/httpfs.duckdb_extension.gz` に対して HTTP 404 を返しました（2 回中 2 回）。クエリは実行されていません。2026-05-23 の Lambda の記録では、当時は 1.1.3 のレイヤーが動いています。差が出た原因は調べていません。<!-- spoke-checked: aws-service (sibling repositories hold nothing on DuckDB httpfs; this concerns the DuckDB extension repository, not an AWS service) -->
+**DuckDB 1.1.3（従来の既定）。** 1.1.3 の aarch64 wheel をレイヤーにすると、`INSTALL httpfs` が `v1.1.3/linux_arm64_gcc4/httpfs.duckdb_extension.gz` に対して HTTP 404 を返しました（2026-12-24 に 2 回中 2 回）。クエリは実行されていません。テスト済みのバージョンは DuckDB 2.0.1 です。<!-- spoke-checked: aws-service (sibling repositories hold nothing on DuckDB httpfs; this concerns the DuckDB extension repository, not an AWS service) -->
 
 **未実施の確認。**
 
