@@ -1,0 +1,117 @@
+# Verification Evidence Record
+# Amazon S3 Tables PutRows: rows read from an FSx for ONTAP S3 Access Point, written to an S3 Tables table, read back with Athena and DuckDB
+# One run on disposable resources; existing resources were left untouched.
+test_id: "S3TABLES-PUTROWS-001"
+date_tested: "2026-12-24"
+tester: ""  # role: Storage/Analytics verification (public-output: no personal name)
+region: "ap-northeast-1"
+# Source (FSx for ONTAP S3 Access Point)
+file_system_id: "fs-0EXAMPLE1111aaaaa"        # existing Single-AZ file system, reused
+svm_id: "svm-0EXAMPLE5555eeeee"               # existing UNIX-style SVM, reused
+volume_id: "fsvol-0EXAMPLE6666fffff"          # DISPOSABLE volume, created and deleted this run (1 GB, UNIX)
+ap_name: "dd26p-putrows-ap"                   # DISPOSABLE access point, created and deleted this run
+ap_alias: "dd26p-putrows-ap-EXAMPLEaliassuffix-ext-s3alias"
+ap_network_origin: "INTERNET"
+ap_file_system_user_type: "UNIX"
+ap_file_system_user_name: "root"
+ontap_version: "not retrieved in this run"
+# Dataset (generated locally with pyarrow, uploaded to the access point)
+dataset_format: "Parquet"
+dataset_compression: "Snappy"
+dataset_size_bytes: 224994
+dataset_sha256: "5cecb1f6b01392320086b9655d2bad051e185cde6572b35727a07c251787a7c7"  # same hash when read back from the access point
+row_count: 10000
+columns: ["id long", "event_time timestamp (microsecond)", "category string", "region string", "amount double", "count int", "flag boolean"]
+# Destination (Amazon S3 Tables)
+service: "Amazon S3 Tables PutRows"
+table_bucket: "dd26p-putrows-tb"              # DISPOSABLE, deleted this run
+namespace: "putrows_ns"
+tables: ["events (the 10,000 source rows)", "limits (error and limit probes)"]
+payload_format: "JSON (newline-delimited)"
+avro_payload: "not tested in this run"
+gzip_content_encoding: "not tested in this run"
+sdk: "boto3 1.45.8 (put_rows, get_channel present); AWS CLI 2.38.3 has no put-rows subcommand"
+# Read-back engines
+read_back:
+  athena:
+    engine: "Amazon Athena engine v3"
+    workgroup: "dd26p-putrows-wg (disposable, dedicated results bucket)"
+    catalog: "a per-table-bucket AWS Glue federated catalog (aws:s3tables) created for this run, with IAM_ALLOWED_PRINCIPALS defaults; deleted at teardown"
+    note: "When the account's s3tablescatalog is managed by Lake Formation, a new table bucket is visible only to principals granted access there. Registering the table bucket as its own Glue catalog (aws:s3tables) made it readable from Athena in the test."
+  duckdb:
+    version: "2.0.1"
+    extensions: "aws, httpfs, iceberg (installed by INSTALL in the run)"
+    attach: "ATTACH '<table bucket ARN>' AS tb (TYPE iceberg, ENDPOINT_TYPE s3_tables)"
+    secret: "CREATE SECRET (TYPE s3, PROVIDER credential_chain, CHAIN 'sso;env;config', REGION 'ap-northeast-1')"
+# Functional results
+functional_tests:
+  - test: "Read the Parquet object through the S3 Access Point (GetObject)"
+    result: "succeeded"
+    details: "224,994 bytes, sha256 equal to the local file; ListObjectsV2 StorageClass=FSX_ONTAP"
+  - test: "PutRows, 10,000 rows, one request (1,306,619 bytes of NDJSON)"
+    result: "succeeded"
+    details: "HTTP 200, acceptedRows=10000, 1.45 s client-side; GetChannel state=active, approximateNumberOfBufferedRows=0"
+  - test: "Read back with Athena"
+    result: "succeeded"
+    details: "COUNT(*)=10000, SUM(amount)=5006129.27, SUM(count)=253499, MIN/MAX(event_time) equal to the source down to the microsecond"
+  - test: "Read back with DuckDB 2.0.1 (iceberg extension, ENDPOINT_TYPE s3_tables)"
+    result: "succeeded"
+    details: "Same count and aggregates as Athena. The first read ~15 s after PutRows returned 0 rows; a read ~65 s after returned 10,000."
+# Control: the same aggregates computed from the source Parquet file with pyarrow, outside S3 Tables
+control:
+  method: "pyarrow reads events.parquet and recomputes the aggregates; no S3 Tables, Athena or DuckDB involved"
+  count_star: { source: 10000, athena: 10000, duckdb: 10000, matches: true }
+  sum_amount: { source: 5006129.27, athena: 5006129.27, duckdb: 5006129.27, matches: true }
+  sum_count: { source: 253499, athena: 253499, duckdb: 253499, matches: true }
+  group_by_region_flag_true:
+    - { region: "ap-northeast-1", cnt: 1655, total_amount: 829675.09, matches: true }
+    - { region: "eu-west-1",      cnt: 1660, total_amount: 823212.97, matches: true }
+    - { region: "us-east-1",      cnt: 1609, total_amount: 811061.28, matches: true }
+  alternative_writer: "not run (time)"
+# Limits and errors observed on the limits table (HTTP status 400 for every rejection)
+limit_probes:
+  - { case: "rows in one request = 100,000", observed: "accepted, acceptedRows=100000, 1.3 s" }
+  - { case: "rows = 100,001", observed: "BadRequestException: payload exceeds the maximum of 100000 rows (decoded 100001 rows so far)" }
+  - { case: "rows = 500,001", observed: "BadRequestException: payload exceeds the maximum of 100000 rows (decoded 100352 rows so far)" }
+  - { case: "payload above 50 MiB (100 rows of 600 KB)", observed: "BadRequestException: The request body exceeds the maximum allowed size." }
+  - { case: "JSON array instead of NDJSON", observed: "BadRequestException: the payload is not valid JSON" }
+  - { case: "blank line between rows", observed: "BadRequestException: the payload is not valid JSON" }
+  - { case: "CRLF line delimiter", observed: "BadRequestException: the payload is not valid JSON" }
+  - { case: "empty payload", observed: "ValidationException: Member must not be null (client-side validation of /payload)" }
+  - { case: "key that is not a column", observed: "SchemaValidationException: Row at index 0 ... has a column the table does not define" }
+  - { case: "required column missing", observed: "SchemaValidationException: ... a required column is missing or null" }
+  - { case: "string in a double column", observed: "SchemaValidationException: ... a value does not match its column's type" }
+  - { case: "timestamp with +01:00 offset into a timestamp (no zone) column", observed: "SchemaValidationException: ... a value does not match its column's type" }
+  - { case: "channelId other than default", observed: "BadRequestException: The requested channel is not supported. Use the 'default' channel." }
+documented_vs_observed_row_limit: "The PutRows API reference page states 500,000 rows per request; the S3 Tables quotas page and the SDK for Ruby reference state 100,000. This run observed 100,000 in ap-northeast-1."
+at_least_once:
+  case: "the same 5 rows sent in 2 requests"
+  observed: "both requests returned acceptedRows=5; the table held 10 rows (no deduplication)"
+visibility:
+  case: "5 rows sent twice, polled with DuckDB every 5 s"
+  observed: "rows first visible 34.1 s after the first request (poll granularity about 5 s); snapshot count for the table: 2 after two writes (100,000 rows, then the 10 rows)"
+cost_note: "About 3.5 MB of uncompressed rows were written in total. The PutRows rate per GB is on the S3 pricing page; the amount is negligible at any plausible rate."
+# Verification Level
+current_level: "Functional, single run"
+scope: "PutRows with JSON payload, one table bucket, ap-northeast-1, one account, rows small enough to fit in one commit interval"
+out_of_scope:
+  - "Avro payloads, gzip request bodies, SSE-KMS table buckets"
+  - "Concurrent producers, sustained throughput, TooManyRequestsException behaviour"
+  - "Schema change while rows are buffered"
+  - "Partitioned tables, table maintenance and compaction behaviour over time"
+  - "Read from the access point inside a VPC (the run used the internet-origin access point from a workstation)"
+# Teardown (order: Athena workgroup and results bucket, Glue catalog, tables, namespace, table bucket, access point object, access point, volume)
+teardown:
+  disposable_created: ["dd26p-putrows-tb table bucket with namespace putrows_ns and tables events and limits", "dd26p-putrows-wg workgroup", "results bucket", "per-bucket Glue catalog", "dd26p_putrows_vol volume", "dd26p-putrows-ap access point"]
+  teardown_verified:
+    table_buckets_after: "only the pre-existing bucket remains"
+    athena_workgroups_after: "the 3 pre-existing workgroups and primary remain"
+    results_bucket: "HeadBucket fails (gone)"
+    glue_catalogs_after: "none listed"
+    ap_object: "ListObjectsV2 returned 0 objects before the access point was deleted"
+    s3_access_point_count_after: 8
+    volume_count: "36 before creating the volume, 36 after deleting it"
+    file_system: "AVAILABLE"
+reviewer: ""
+review_date: ""
+review_notes: ""

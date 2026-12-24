@@ -252,7 +252,7 @@ FSx for ONTAP ──S3 AP Stage──→ COPY INTO → Managed Iceberg Table
 
 **Recommendation**: Use FPolicy pipeline as primary path (eliminates S3 copy cost). Use DataSync + S3 Metadata as supplementary path when S3 copy is already required for other reasons (e.g., Bedrock KB data source, cross-region access).
 
-> **Iceberg implementation note**: When writing to S3 Tables via the FPolicy pipeline, use PyIceberg SDK's `append` operation. Iceberg format-version=2 supports Row-level Deletes (Position Delete Files), enabling efficient soft delete implementation for file deletions. S3 Tables' automatic compaction periodically merges Position Delete Files, minimizing read performance impact.
+> **Iceberg implementation note**: When writing to S3 Tables via the FPolicy pipeline, use PyIceberg SDK's `append` operation. Iceberg format-version=2 supports Row-level Deletes (Position Delete Files), enabling efficient soft delete implementation for file deletions. S3 Tables' automatic compaction periodically merges Position Delete Files, minimizing read performance impact. For appending rows without running a catalog client, S3 Tables also offers a `PutRows` API (append only, no updates or deletes); see [S3 Tables PutRows](./s3-tables-putrows.md).
 
 > **Hybrid architecture note**: FPolicy pipeline and DataSync path are **not mutually exclusive** — they can be combined. For example, use FPolicy for real-time metadata sync while maintaining DataSync for Bedrock KB S3 copies. In this case, JOIN the S3 Metadata table with the S3 Tables metadata table in Athena for unified queries across both metadata sources.
 

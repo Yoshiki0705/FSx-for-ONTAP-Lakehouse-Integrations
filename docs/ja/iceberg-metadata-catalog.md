@@ -320,7 +320,7 @@ ALTER TABLE managed_iceberg_metadata
 
 **推奨**: FPolicy パイプラインをプライマリパスとして使用（S3 コピーコストを排除）。DataSync + S3 Metadata は S3 コピーが他の理由で既に必要な場合（例: Bedrock KB データソース、クロスリージョンアクセス）の補完パスとして使用。
 
-> **Iceberg 実装上の注記**: FPolicy パイプラインで S3 Tables に書き込む際、PyIceberg SDK の `append` 操作を使用する。Iceberg format-version=2 では Row-level Deletes（Position Delete Files）がサポートされており、ファイル削除時の soft delete を効率的に実装できる。ただし、S3 Tables の自動コンパクションが Position Delete Files を定期的にマージするため、読み取り性能への影響は最小限に抑えられる。
+> **Iceberg 実装上の注記**: FPolicy パイプラインで S3 Tables に書き込む際、PyIceberg SDK の `append` 操作を使用する。Iceberg format-version=2 では Row-level Deletes（Position Delete Files）がサポートされており、ファイル削除時の soft delete を効率的に実装できる。ただし、S3 Tables の自動コンパクションが Position Delete Files を定期的にマージするため、読み取り性能への影響は最小限に抑えられる。カタログクライアントを動かさずに行を追記する手段として、S3 Tables には `PutRows` API（追記のみで、更新と削除は不可）もある。[S3 Tables PutRows](./s3-tables-putrows.md) を参照。
 
 > **ハイブリッド構成の注記**: FPolicy パイプラインと DataSync パスは排他ではなく**併用可能**。例えば、FPolicy でリアルタイムメタデータ同期を行いつつ、DataSync で Bedrock KB 用の S3 コピーを維持する構成が現実的。この場合、S3 Metadata テーブルと S3 Tables メタデータテーブルを Athena で JOIN することで、両方のメタデータソースを統合クエリできる。
 
