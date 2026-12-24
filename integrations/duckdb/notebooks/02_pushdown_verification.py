@@ -14,27 +14,18 @@ import json
 import time
 from pathlib import Path
 
-import boto3
 import duckdb
 
 
-def get_credentials(region: str) -> dict:
-    session = boto3.Session(region_name=region)
-    creds = session.get_credentials().get_frozen_credentials()
-    return {"access_key": creds.access_key, "secret_key": creds.secret_key,
-            "session_token": creds.token, "region": region}
-
-
 def setup_conn(region: str) -> duckdb.DuckDBPyConnection:
-    creds = get_credentials(region)
+    """Open a connection whose S3 credentials come from the AWS credential chain."""
     conn = duckdb.connect(":memory:")
     conn.execute("INSTALL httpfs; LOAD httpfs;")
-    conn.execute(f"SET s3_region='{creds['region']}';")
-    conn.execute(f"SET s3_access_key_id='{creds['access_key']}';")
-    conn.execute(f"SET s3_secret_access_key='{creds['secret_key']}';")
-    if creds["session_token"]:
-        conn.execute(f"SET s3_session_token='{creds['session_token']}';")
-    conn.execute("SET s3_url_style='path';")
+    conn.execute("INSTALL aws; LOAD aws;")
+    conn.execute(
+        "CREATE OR REPLACE SECRET fsxn_s3 (TYPE s3, PROVIDER credential_chain, "
+        f"REGION '{region}', URL_STYLE 'path')"
+    )
     return conn
 
 

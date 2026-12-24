@@ -6,7 +6,7 @@ Configures DuckDB httpfs for S3 Access Point and executes analytical queries
 on FSx for ONTAP data. Records execution time and memory usage.
 
 Prerequisites:
-    pip install duckdb boto3
+    pip install duckdb
 
 Usage:
     python 01_local_queries.py [--ap-alias <alias>] [--region ap-northeast-1]
@@ -18,33 +18,23 @@ import os
 import time
 from pathlib import Path
 
-import boto3
 import duckdb
 
 
-def get_aws_credentials(region: str) -> dict:
-    """Get temporary credentials from the current AWS session."""
-    session = boto3.Session(region_name=region)
-    credentials = session.get_credentials().get_frozen_credentials()
-    return {
-        "access_key": credentials.access_key,
-        "secret_key": credentials.secret_key,
-        "session_token": credentials.token,
-        "region": region,
-    }
+def configure_duckdb(conn: duckdb.DuckDBPyConnection, region: str) -> None:
+    """Configure DuckDB for S3 Access Point access.
 
-
-def configure_duckdb(conn: duckdb.DuckDBPyConnection, creds: dict) -> None:
-    """Configure DuckDB httpfs for S3 Access Point access."""
+    The credentials come from the AWS credential chain (environment, profile, SSO) through a
+    secret, so no key appears in SQL text, error messages or logs.
+    """
     conn.execute("INSTALL httpfs; LOAD httpfs;")
-    conn.execute(f"SET s3_region = '{creds['region']}';")
-    conn.execute(f"SET s3_access_key_id = '{creds['access_key']}';")
-    conn.execute(f"SET s3_secret_access_key = '{creds['secret_key']}';")
-    if creds.get("session_token"):
-        conn.execute(f"SET s3_session_token = '{creds['session_token']}';")
+    conn.execute("INSTALL aws; LOAD aws;")
     # Path-style access for S3 AP aliases
-    conn.execute("SET s3_url_style = 'path';")
-    print("✅ DuckDB httpfs configured for S3 AP")
+    conn.execute(
+        "CREATE OR REPLACE SECRET fsxn_s3 (TYPE s3, PROVIDER credential_chain, "
+        f"REGION '{region}', URL_STYLE 'path')"
+    )
+    print("✅ DuckDB configured for S3 Access Points (credential_chain secret)")
 
 
 def run_query(conn: duckdb.DuckDBPyConnection, label: str, query: str) -> dict:
@@ -101,10 +91,9 @@ def main():
     print(f"S3 AP Alias: {ap_alias}")
     print(f"Region:      {args.region}")
 
-    # Get credentials and configure DuckDB
-    creds = get_aws_credentials(args.region)
+    # Configure DuckDB (credentials are resolved by the credential chain)
     conn = duckdb.connect(database=":memory:")
-    configure_duckdb(conn, creds)
+    configure_duckdb(conn, args.region)
 
     base_path = f"s3://{ap_alias}"
     results = []
