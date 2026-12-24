@@ -16,7 +16,9 @@ set -euo pipefail
 #   duckdb_extensions/v<version>/linux_arm64/<name>.duckdb_extension
 # inside the layer (mounted at /opt/duckdb_extensions), and prints their
 # SHA-256. handler.py then runs SET extension_directory and LOAD only.
-# If extensions.sha256 lists the version, the downloads must match it.
+# Fails closed: the SHA-256 of each download must match its line in extensions.sha256, and a
+# DuckDB version, platform or extension with no line stops the script. Pass --allow-unpinned
+# to bundle a version that has no pin yet (the script prints the hashes to add to the file).
 #
 # URL pattern of the core repository (http://extensions.duckdb.org is the
 # repository address in the DuckDB documentation, "Installing Extensions"):
@@ -26,6 +28,7 @@ set -euo pipefail
 #
 # Usage:
 #   ./build_layer.sh [--output-dir ./dist] [--duckdb-version 2.0.1] [--bundle-extensions]
+#                    [--allow-unpinned]
 # =============================================================================
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -33,6 +36,7 @@ OUTPUT_DIR="${SCRIPT_DIR}/../dist"
 DUCKDB_VERSION="2.0.1"
 LAYER_NAME="duckdb-layer"
 BUNDLE_EXTENSIONS=false
+ALLOW_UNPINNED=false
 EXTENSION_PLATFORM="linux_arm64"
 EXTENSION_NAMES=(httpfs aws)
 EXTENSION_REPO="https://extensions.duckdb.org"
@@ -43,6 +47,7 @@ while [[ $# -gt 0 ]]; do
     --output-dir) OUTPUT_DIR="$2"; shift 2 ;;
     --duckdb-version) DUCKDB_VERSION="$2"; shift 2 ;;
     --bundle-extensions) BUNDLE_EXTENSIONS=true; shift ;;
+    --allow-unpinned) ALLOW_UNPINNED=true; shift ;;
     *) echo "Unknown option: $1"; exit 1 ;;
   esac
 done
@@ -96,13 +101,19 @@ if [[ "${BUNDLE_EXTENSIONS}" == "true" ]]; then
     gz="${BUILD_DIR}/${name}.duckdb_extension.gz"
     curl -fsSL "${url}" -o "${gz}"
     gz_sha="$(sha256_of "${gz}")"
+    pinned=""
     if [[ -f "${PINS_FILE}" ]]; then
       pinned="$(awk -v v="${DUCKDB_VERSION}" -v p="${EXTENSION_PLATFORM}" -v n="${name}" \
         '$1==v && $2==p && $3==n {print $4}' "${PINS_FILE}")"
-      if [[ -n "${pinned}" && "${pinned}" != "${gz_sha}" ]]; then
-        echo "ERROR: ${name}.duckdb_extension.gz SHA-256 ${gz_sha} does not match the pin ${pinned} in extensions.sha256" >&2
-        exit 1
-      fi
+    fi
+    if [[ -n "${pinned}" && "${pinned}" != "${gz_sha}" ]]; then
+      echo "ERROR: ${name}.duckdb_extension.gz SHA-256 ${gz_sha} does not match the pin ${pinned} in extensions.sha256" >&2
+      exit 1
+    fi
+    if [[ -z "${pinned}" && "${ALLOW_UNPINNED}" != "true" ]]; then
+      echo "ERROR: extensions.sha256 has no line for ${DUCKDB_VERSION} ${EXTENSION_PLATFORM} ${name}; downloaded SHA-256 is ${gz_sha}." >&2
+      echo "       Check the hash against a second source, add the line to extensions.sha256, or pass --allow-unpinned." >&2
+      exit 1
     fi
     gunzip -c "${gz}" > "${EXT_DIR}/${name}.duckdb_extension"
     rm -f "${gz}"

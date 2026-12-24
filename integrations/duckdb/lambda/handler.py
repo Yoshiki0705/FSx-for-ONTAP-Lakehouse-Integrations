@@ -4,8 +4,10 @@ Executes DuckDB SQL queries on FSx for ONTAP data via S3 Access Points.
 DuckDB runs in-process within Lambda — no external database server required.
 
 Features:
-  - httpfs and aws extensions, loaded from the layer when bundled, otherwise installed at run time
-  - S3 credentials from the execution role through a credential_chain secret (no keys in SQL)
+  - httpfs and aws extensions, loaded from the layer. If the layer does not carry them the
+    function fails, unless DUCKDB_ALLOW_RUNTIME_INSTALL=true allows INSTALL at run time
+  - S3 credentials from the execution role through a credential_chain secret (no keys in SQL),
+    created once per execution environment; DuckDB refreshes it when the credentials expire
   - threads and memory_limit derived from the function memory
     (override with DUCKDB_THREADS and DUCKDB_MEMORY_LIMIT)
   - Cold start vs warm invocation tracking
@@ -36,10 +38,8 @@ logger.setLevel(logging.INFO)
 # --- Cold start tracking ---
 _is_cold_start = True
 _db_connection = None
-_secret_created_at = 0.0
 _extension_source = "not-loaded"
 _init_breakdown_ms: dict = {}
-_secret_refreshed = False
 
 # Directory in the layer that build_layer.sh --bundle-extensions fills. DuckDB looks for
 # <dir>/v<duckdb version>/<platform>/<name>.duckdb_extension under extension_directory.
@@ -49,6 +49,7 @@ TEMP_DIRECTORY = os.environ.get("DUCKDB_TEMP_DIRECTORY", "/tmp/duckdb_tmp")
 # Lambda allocates about one vCPU per 1,769 MB of memory.
 MB_PER_VCPU = 1769
 MAX_THREADS = 6
+FAILURE_MARKER = "query_failed"
 
 
 def _function_memory_mb() -> int:
@@ -86,8 +87,8 @@ def _region() -> str:
     return region
 
 
-def _secret_max_age_seconds() -> int:
-    return int(os.environ.get("DUCKDB_SECRET_REFRESH_SECONDS", "300"))
+def _allow_runtime_install() -> bool:
+    return os.environ.get("DUCKDB_ALLOW_RUNTIME_INSTALL", "false").strip().lower() == "true"
 
 
 def _bundled_extensions_present(conn: duckdb.DuckDBPyConnection) -> bool:
@@ -98,7 +99,13 @@ def _bundled_extensions_present(conn: duckdb.DuckDBPyConnection) -> bool:
 
 
 def _load_extensions(conn: duckdb.DuckDBPyConnection) -> str:
-    """LOAD the bundled extensions when the layer carries them; otherwise INSTALL at run time."""
+    """LOAD the bundled extensions from the layer.
+
+    Fails closed: when the layer does not carry both files, the connection is not created,
+    unless DUCKDB_ALLOW_RUNTIME_INSTALL=true. A bundled file that is damaged is not replaced by
+    a download: DuckDB checks the signature of each extension on every LOAD and raises an error,
+    and that error is not caught here.
+    """
     if _bundled_extensions_present(conn):
         conn.execute(f"SET extension_directory = '{BUNDLED_EXTENSION_DIR}';")
         # Everything needed is already on disk: block downloads of other extensions.
@@ -109,6 +116,12 @@ def _load_extensions(conn: duckdb.DuckDBPyConnection) -> str:
             conn.execute(f"LOAD {name};")
             _init_breakdown_ms[f"load_{name}_ms"] = round((time.time() - started) * 1000, 1)
         return "bundled"
+    if not _allow_runtime_install():
+        raise RuntimeError(
+            f"Bundled extensions {EXTENSIONS} not found under {BUNDLED_EXTENSION_DIR}; "
+            "build the layer with build_layer.sh --bundle-extensions, or set "
+            "DUCKDB_ALLOW_RUNTIME_INSTALL=true to INSTALL them at run time (unpinned download)"
+        )
     logger.warning("Bundled extensions not found under %s; installing at run time", BUNDLED_EXTENSION_DIR)
     for name in EXTENSIONS:
         started = time.time()
@@ -118,17 +131,14 @@ def _load_extensions(conn: duckdb.DuckDBPyConnection) -> str:
     return "downloaded"
 
 
-def _refresh_secret(conn: duckdb.DuckDBPyConnection, force: bool = False) -> bool:
-    """(Re)create the S3 secret from the AWS credential chain.
+def _create_secret(conn: duckdb.DuckDBPyConnection) -> None:
+    """Create the S3 secret from the AWS credential chain; no key is placed in SQL text.
 
-    A credential_chain secret resolves the credentials when it is created, so it is created
-    again once it is older than DUCKDB_SECRET_REFRESH_SECONDS (default 300). No key is placed
-    in SQL text. Returns True when the secret was created in this call.
+    Lambda sets AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY and AWS_SESSION_TOKEN from the
+    execution role when the execution environment starts, so creating the secret again in the
+    same environment would read the same values. DuckDB refreshes a credential_chain secret
+    itself when a request fails because the credentials expired (REFRESH 'auto' is the default).
     """
-    global _secret_created_at
-    age = time.time() - _secret_created_at
-    if not force and _secret_created_at and age < _secret_max_age_seconds():
-        return False
     region = _region()
     # S3 Access Point aliases need path-style requests against the Regional endpoint.
     conn.execute(
@@ -137,15 +147,12 @@ def _refresh_secret(conn: duckdb.DuckDBPyConnection, force: bool = False) -> boo
         f"REGION '{region}', ENDPOINT 's3.{region}.amazonaws.com', "
         "URL_STYLE 'path', USE_SSL true)"
     )
-    _secret_created_at = time.time()
-    return True
 
 
 def _get_connection() -> duckdb.DuckDBPyConnection:
-    """Get or create the DuckDB connection; refresh the S3 secret when it is old."""
-    global _db_connection, _extension_source, _secret_refreshed
+    """Get or create the DuckDB connection (one per execution environment)."""
+    global _db_connection, _extension_source
     if _db_connection is not None:
-        _secret_refreshed = _refresh_secret(_db_connection)
         return _db_connection
 
     logger.info("Initializing DuckDB connection")
@@ -161,7 +168,7 @@ def _get_connection() -> duckdb.DuckDBPyConnection:
     conn.execute(f"SET memory_limit = '{_memory_limit()}';")
 
     t2 = time.time()
-    _secret_refreshed = _refresh_secret(conn, force=True)
+    _create_secret(conn)
     t3 = time.time()
     _init_breakdown_ms.update(
         {
@@ -303,7 +310,6 @@ def lambda_handler(event: dict, context: Any) -> dict:
                 "cold_start": cold_start,
                 "memory_limit_mb": context.memory_limit_in_mb,
                 "rows_returned": formatted["row_count"],
-                "secret_refreshed": _secret_refreshed,
             },
         }
         if cold_start:
@@ -314,7 +320,7 @@ def lambda_handler(event: dict, context: Any) -> dict:
 
     except duckdb.Error as e:
         error_time = time.time()
-        logger.error(f"DuckDB error: {e}")
+        logger.error(f"{FAILURE_MARKER} error_type=DuckDBError message={e}")
         return {
             "statusCode": 500,
             "error": f"DuckDB error: {str(e)}",
@@ -325,7 +331,7 @@ def lambda_handler(event: dict, context: Any) -> dict:
         }
     except Exception as e:
         error_time = time.time()
-        logger.error(f"Unexpected error: {traceback.format_exc()}")
+        logger.error(f"{FAILURE_MARKER} error_type={type(e).__name__} message={e}\n{traceback.format_exc()}")
         return {
             "statusCode": 500,
             "error": f"Unexpected error: {str(e)}",

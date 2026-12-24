@@ -27,11 +27,16 @@ Parameters:
   LayerArtifactKey:
     Type: String
     Default: layers/duckdb-layer.zip
-    Description: Object key of the layer zip built by lambda/build_layer.sh
+    Description: >
+      Object key of the layer zip built by lambda/build_layer.sh. CloudFormation compares the
+      key, not the object, so use a different key for a different zip (deploy.sh puts the
+      zip's SHA-256 prefix in the key).
   FunctionCodeKey:
     Type: String
     Default: code/function.zip
-    Description: Object key of the zip that contains handler.py, in the same bucket
+    Description: >
+      Object key of the zip that contains handler.py, in the same bucket. Use a different key
+      for a different zip (deploy.sh puts the zip's SHA-256 prefix in the key).
   DeployInVpc:
     Type: String
     Default: "false"
@@ -85,6 +90,19 @@ Parameters:
     Type: String
     Default: ""
     Description: Optional override of the DuckDB memory_limit, for example 2GB (empty = 60% of function memory)
+  AllowRuntimeExtensionInstall:
+    Type: String
+    Default: "false"
+    AllowedValues: ["true", "false"]
+    Description: >
+      "false" (default): the function fails when the layer does not carry the httpfs and aws
+      extensions. "true": it runs INSTALL at every cold start, which downloads the extensions
+      without the SHA-256 pin and needs outbound internet access.
+  LogRetentionDays:
+    Type: Number
+    Default: 14
+    AllowedValues: [1, 3, 5, 7, 14, 30, 60, 90, 180, 365, 400, 545, 731, 1096, 1827, 2192, 2557, 2922, 3288, 3653]
+    Description: Retention of the function's log group in days
   ReservedConcurrentExecutions:
     Type: Number
     Default: -1
@@ -118,7 +136,7 @@ Resources:
     Type: AWS::Logs::LogGroup
     Properties:
       LogGroupName: !Sub "/aws/lambda/${ResourcePrefix}-query-${Environment}"
-      RetentionInDays: 14
+      RetentionInDays: !Ref LogRetentionDays
 
   # --- Lambda Execution Role ---
   DuckDBLambdaRole:
@@ -184,8 +202,15 @@ Resources:
           - !Ref AWS::NoValue
 
   # --- DuckDB Lambda Layer (artifact bucket is a parameter) ---
+  # Retain keeps the previous layer version when a new zip replaces it, and when the stack is
+  # deleted, so that the function can be pointed back at it:
+  #   aws lambda update-function-configuration --function-name <fn> --layers <old LayerVersionArn>
+  # The retained versions cost nothing to hold, are not removed with the stack, and are deleted by
+  # hand with: aws lambda delete-layer-version --layer-name <name> --version-number <n>
   DuckDBLayer:
     Type: AWS::Lambda::LayerVersion
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       LayerName: !Sub "${ResourcePrefix}-layer-${Environment}"
       Description: "DuckDB for Python 3.12 arm64; extensions under /opt/duckdb_extensions when built with --bundle-extensions"
@@ -232,6 +257,7 @@ Resources:
           S3_ACCESS_POINT_ALIAS: !Ref S3AccessPointAlias
           DUCKDB_THREADS: !Ref DuckDBThreads
           DUCKDB_MEMORY_LIMIT: !Ref DuckDBMemoryLimit
+          DUCKDB_ALLOW_RUNTIME_INSTALL: !Ref AllowRuntimeExtensionInstall
           ENVIRONMENT: !Ref Environment
       Tags:
         - Key: Environment
@@ -246,12 +272,42 @@ Resources:
     Type: AWS::CloudWatch::Alarm
     Properties:
       AlarmName: !Sub "${ResourcePrefix}-errors-${Environment}"
-      AlarmDescription: The function returned an error (unhandled exception, timeout or out of memory)
+      AlarmDescription: >
+        Lambda counted an error: unhandled exception, timeout or out-of-memory kill. A query that
+        fails inside DuckDB is returned as statusCode 500 and is counted by QueryFailuresAlarm.
       Namespace: AWS/Lambda
       MetricName: Errors
       Dimensions:
         - Name: FunctionName
           Value: !Ref DuckDBQueryFunction
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: !If [UseAlarmTopic, [!Ref AlarmTopicArn], !Ref AWS::NoValue]
+
+  # handler.py logs "query_failed" for every query that fails inside DuckDB or with an unexpected
+  # error and returns statusCode 500; Lambda does not count that as an error, so count it here.
+  QueryFailureMetricFilter:
+    Type: AWS::Logs::MetricFilter
+    Properties:
+      LogGroupName: !Ref DuckDBLogGroup
+      FilterPattern: '"query_failed"'
+      MetricTransformations:
+        - MetricNamespace: !Sub "${ResourcePrefix}/DuckDB"
+          MetricName: !Sub "QueryFailures-${Environment}"
+          MetricValue: "1"
+          DefaultValue: 0
+
+  QueryFailuresAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${ResourcePrefix}-query-failures-${Environment}"
+      AlarmDescription: At least one query failed inside the function (statusCode 500 in the response body)
+      Namespace: !Sub "${ResourcePrefix}/DuckDB"
+      MetricName: !Sub "QueryFailures-${Environment}"
       Statistic: Sum
       Period: 300
       EvaluationPeriods: 1

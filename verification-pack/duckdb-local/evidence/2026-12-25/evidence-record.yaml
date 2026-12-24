@@ -35,6 +35,11 @@ code_under_test:
   workgroup_template: "athena-workgroup.yaml"
   unit_tests: "integrations/duckdb/tests/test_handler_settings.py, 17 passed (pytest, DuckDB 2.0.1, offline)"
 
+# Items of the handler and template tested here that the 2026-12-25b record replaces (same code path, later version)
+superseded_in_2026_12_25b:
+  - "Secret re-creation every 300 s (DUCKDB_SECRET_REFRESH_SECONDS): removed; the secret is created once per execution environment and DuckDB refreshes it"
+  - "INSTALL fallback when the bundled files are missing: now fails unless AllowRuntimeExtensionInstall is true"
+  - "Fixed artifact keys: now content-hashed by deploy.sh"
 # Lambda configuration (stack, function, layer, role and log group were deleted at teardown)
 lambda:
   runtime: "python3.12"

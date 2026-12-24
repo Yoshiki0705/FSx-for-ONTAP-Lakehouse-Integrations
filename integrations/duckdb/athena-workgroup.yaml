@@ -4,10 +4,21 @@ Description: >
   The engine is pinned, the workgroup settings override client settings, and the DPU range
   of one query is bounded. The DuckDB engine is in Preview.
 
-# DPU limits: AWS::Athena::WorkGroup has no dedicated property for them. The Athena
-# documentation ("Set DPU limits", DuckDB usage and costs) places min-dpu-count and
-# max-dpu-count in the engine configuration under the athena-execution-properties
-# classification, which CloudFormation exposes as EngineConfiguration.Classifications.
+# DPU limits: AWS::Athena::WorkGroup has no dedicated property for them. The Athena page
+# "Monitor usage and control costs" (https://docs.aws.amazon.com/athena/latest/ug/duckdb-usage-and-costs.html,
+# read 2026-12-25) places min-dpu-count and max-dpu-count in the engine configuration of a
+# DuckDB workgroup under the classification athena-execution-properties, which CloudFormation
+# exposes as EngineConfiguration.Classifications. The CloudFormation EngineConfiguration page
+# names a different classification, athena-query-engine-properties, for provisioned capacity
+# (capacity reservations); it does not apply to a DuckDB workgroup. The deployed DuckDB workgroup
+# returned the athena-execution-properties values on 2026-12-25.
+#
+# DPU rules (same Athena page): each value is 0.25 to 124, a multiple of 0.25, and a multiple of 4
+# above 16; max must be at least min. CloudFormation cannot compare two parameters or test a
+# multiple, so the parameters take a list of values that satisfy the first three rules, and Athena
+# rejects max below min when it creates the workgroup (InvalidRequestException, the stack rolls back).
+# A range that contains no compute size (sizes: 1 DPU, 4 DPUs and larger; for example 2 to 3)
+# passes both checks and fails the query when it starts.
 
 Parameters:
   WorkGroupName:
@@ -26,17 +37,19 @@ Parameters:
   MinDpuCount:
     Type: Number
     Default: 1
-    MinValue: 0.25
-    MaxValue: 124
-    Description: min-dpu-count of the athena-execution-properties classification
+    AllowedValues: [0.25, 0.5, 1, 2, 4, 8, 12, 16, 20, 24, 32, 48, 60, 64, 120, 124]
+    Description: >
+      min-dpu-count of the athena-execution-properties classification. AWS default 0.25. It is not
+      a minimum charge. Must not exceed MaxDpuCount.
   MaxDpuCount:
     Type: Number
     Default: 4
-    MinValue: 0.25
-    MaxValue: 124
+    AllowedValues: [0.25, 0.5, 1, 2, 4, 8, 12, 16, 20, 24, 32, 48, 60, 64, 120, 124]
     Description: >
-      max-dpu-count: the compute cap of one query. A query runs across several workers only
-      when this is 8 or more, or not set.
+      max-dpu-count: the compute cap of one query. AWS default 124. A query runs across several
+      workers only when this is 8 or more, or not set, so a value below 8 keeps a query on one
+      worker (1 DPU or 4 DPUs). Must be at least MinDpuCount, and the range MinDpuCount to
+      MaxDpuCount must contain a compute size (1, 4 or larger): 2 to 2 fails the query at start.
   SlowQueryThresholdMs:
     Type: Number
     Default: 60000
@@ -50,7 +63,11 @@ Parameters:
     Type: String
     Default: "true"
     AllowedValues: ["true", "false"]
-    Description: Delete the workgroup together with its named queries when the stack is deleted
+    Description: >
+      "true" deletes the workgroup together with its named queries and query history when the stack
+      is deleted. With "false" the stack deletion fails with "WorkGroup is not empty" once a query
+      has run on the workgroup (run on 2026-12-25). Query results in the results bucket are not
+      deleted either way.
 
 Conditions:
   UseAlarmTopic: !Not [!Equals [!Ref AlarmTopicArn, ""]]

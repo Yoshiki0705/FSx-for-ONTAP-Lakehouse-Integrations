@@ -1,0 +1,173 @@
+# Verification Evidence Record
+# DuckDB 2.0.1 Lambda deployed by deploy.sh: content-hashed redeploy, rollback, query-failure alarm, fail-closed extensions, and a DuckDB-engine Athena workgroup with DPU limits, on an Amazon FSx for NetApp ONTAP S3 Access Point
+# Run on a disposable volume and access point; existing resources were left untouched.
+test_id: "DUCKDB-LAMBDA-004"
+date_tested: "2026-12-25"
+tester: ""  # role: Storage/Analytics verification (public-output: no personal name)
+# Infrastructure (resource IDs masked per this pack's convention)
+region: "ap-northeast-1"
+fsxn_file_system_id: "fs-0EXAMPLE1111aaaaa"   # existing file system, reused
+fsxn_deployment_type: "not retrieved in this run"
+fsxn_throughput_capacity_mbps: "not retrieved in this run"
+ontap_version: "not retrieved in this run"    # the Amazon FSx API does not return it
+svm_id: "svm-0EXAMPLE5555eeeee"               # existing SVM, reused
+svm_ad_joined: "not retrieved in this run"
+volume_id: "fsvol-0EXAMPLE6666fffff"          # DISPOSABLE volume, created and deleted this run
+volume_name: "dd26h3_vol"
+volume_junction_path: "/dd26h3"
+volume_size_mb: 1024
+volume_security_style: "UNIX"                 # set at creation
+volume_tiering_policy: "NONE"                 # set at creation
+# Access Point Configuration
+ap_name: "dd26h3-ap"                          # DISPOSABLE AP, created and deleted this run
+ap_alias: "dd26h3-ap-EXAMPLEaliassuffix-ext-s3alias"
+ap_network_origin: "INTERNET"
+ap_file_system_user_type: "UNIX"
+ap_file_system_user_name: "root"
+# Changed code under test (integrations/duckdb)
+code_under_test:
+  handler: "lambda/handler.py: credential_chain secret created once per execution environment (no periodic re-creation), threads and memory_limit from function memory, bundled-extension LOAD that fails closed unless DUCKDB_ALLOW_RUNTIME_INSTALL=true, query_failed log line for every failed query"
+  layer_builder: "lambda/build_layer.sh --bundle-extensions, Docker path (public.ecr.aws/lambda/python:3.12-arm64); stops on a missing pin line unless --allow-unpinned"
+  deploy: "deploy.sh: layer key and code key contain the SHA-256 prefix of the zip (layer) and of handler.py (code); --skip-layer, --layer-key, --code-key; artifact bucket created only on 404 with public access blocked"
+  template: "template.yaml: DuckDBLayer DeletionPolicy and UpdateReplacePolicy Retain, AllowRuntimeExtensionInstall, LogRetentionDays, QueryFailureMetricFilter and QueryFailuresAlarm"
+  workgroup_template: "athena-workgroup.yaml: MinDpuCount and MaxDpuCount from a list of values that satisfy the Athena rules"
+  unit_tests: "integrations/duckdb/tests/test_handler_settings.py, 22 passed (pytest, DuckDB 2.0.1, offline)"
+# Lambda configuration (stack, function, layer versions, role, log group and alarms were deleted at teardown)
+lambda:
+  runtime: "python3.12"
+  architecture: "arm64"
+  memory_mb: 1024
+  timeout_s: 120                              # 121 to 123 for the cold-start loop
+  vpc_attached: false                         # DeployInVpc=false; internet-origin access point
+  stack_parameters: "EnableWriteBack=false; DeployInVpc=false; AllowRuntimeExtensionInstall=false (default), true for one deploy"
+  layer:
+    duckdb: "2.0.1 (cp312, manylinux aarch64, installed by pip in the Docker image)"
+    extensions: "httpfs and aws for v2.0.1 / linux_arm64, decompressed under duckdb_extensions/v2.0.1/linux_arm64/"
+    zip_size: "51 MB"
+    zip_sha256_first_build: "edffc7985d289a7a7b7747685a331af6c97bc2d0ca13af2b165cb394a97a803f"
+    extension_download_gz_sha256:
+      httpfs: "8ec5abca653685519743ebb6bc480b693b14860c49bf1bca9603108ae837aadd"
+      aws: "e6b8a90f686cef4754a3defa17f4023bcc33d90873f08a5a3c83a868805dd945"
+    extension_file_sha256:
+      httpfs: "d8bb1c0ecb28ca10c6be7d293f1518875bd1f0054beda8b5ffdde3b4436cbac3"
+      aws: "ec91643ff831c66a18f7e77166b770a9bf42126c3f6ca8014adb38933d4f1ef5"
+  duckdb_settings_observed: "1024 MB: threads 1, memory_limit 585.5 MiB; temp_directory /tmp/duckdb_tmp"
+# Test dataset (generated this run with DuckDB)
+dataset_format: "Parquet"
+dataset_compression: "Snappy"
+file_count: 1
+total_dataset_size_bytes: 117398
+row_count: 10000
+columns: ["id", "event_time", "category", "region", "amount", "count", "flag"]
+dataset_sha256: "f7700d0529127e407bfaf317a7511f76b53c0d39b88ef41b29e9d23ef96a95ff"
+# Functional test results
+functional_tests:
+  - test: "First deploy.sh run (layer build, upload, stack create, test invocation)"
+    result: "PASS"
+    details: "Layer key layers/duckdb-layer-dev-<12 hex>.zip, code key code/function-dev-<12 hex>.zip; test invocation returned statusCode 200, extension_source bundled, both extensions under /opt/duckdb_extensions/v2.0.1/linux_arm64/"
+  - test: "read_parquet GROUP BY over the access point alias"
+    result: "PASS"
+    details: "eu-west-1 3333 rows 833333.5, us-east-1 3333 rows 833166.5 (flag = true); equal to the reference computed locally from the same file"
+  - test: "duckdb_secrets() and which_secret()"
+    result: "PASS"
+    details: "fsxn_s3, type s3, provider credential_chain; which_secret() for the access point path returned fsxn_s3"
+  - test: "Redeploy after a change to handler.py and a rebuilt layer"
+    result: "PASS"
+    details: "The second deploy.sh run moved the function from layer version 1 to 2 and changed CodeSha256; the added response field (handler_marker) appeared in the next invocation; layer version 1 remained. The marker was a temporary edit and is not in the committed handler"
+  - test: "Redeploy of handler.py only with --skip-layer"
+    result: "PASS"
+    details: "Layer stayed at version 2 (key read from the stack parameter); CodeSha256 changed; the changed marker appeared"
+  - test: "Rollback by pointer"
+    result: "PASS"
+    details: "aws lambda update-function-configuration --layers <version 1 ARN> and aws lambda update-function-code --s3-key <first code key>: Layers[0] was version 1 and CodeSha256 equal to the first deploy's; a cold start loaded both extensions from /opt/duckdb_extensions"
+  - test: "Rollback by deploy.sh --layer-key <first layer key> --code-key <first code key>"
+    result: "PASS"
+    details: "Stack updated; function on layer version 3 (first layer's content), CodeSha256 equal to the first deploy's; query returned statusCode 200"
+  - test: "Failing queries and the failure metric"
+    result: "PASS"
+    details: "SELECT * FROM no_such_table and read_parquet of a missing object each returned statusCode 500 with FunctionError None; QueryFailures Sum 2 in the 5-minute period; dd26h3-query-failures-dev reached ALARM; dd26h3-errors-dev stayed OK"
+  - test: "Bundled-extension path without fallback"
+    result: "PASS"
+    details: "AllowRuntimeExtensionInstall=false (environment variable DUCKDB_ALLOW_RUNTIME_INSTALL false); extension_source bundled on every cold start of the final layer"
+  - test: "Layer with 16 bytes of aws.duckdb_extension changed (fail closed)"
+    result: "PASS (refused as expected)"
+    details: "statusCode 500: Extension /opt/duckdb_extensions/v2.0.1/linux_arm64/aws.duckdb_extension could not be loaded because its signature is either missing or invalid and unsigned extensions are disabled by configuration (allow_unsigned_extensions); same error on the next invocation; no download"
+  - test: "Layer without extension files, default setting (fail closed)"
+    result: "PASS (refused as expected)"
+    details: "statusCode 500: Bundled extensions ('httpfs', 'aws') not found under /opt/duckdb_extensions; build the layer with build_layer.sh --bundle-extensions, or set DUCKDB_ALLOW_RUNTIME_INSTALL=true"
+  - test: "Layer without extension files, AllowRuntimeExtensionInstall=true"
+    result: "PASS"
+    details: "statusCode 200, extension_source downloaded, install_load_httpfs_ms 834.0, install_load_aws_ms 2179.4; Max Memory Used 335 MB"
+  - test: "cfn-lint on athena-workgroup.yaml with parameter values"
+    result: "PASS"
+    details: "MinDpuCount=1 MaxDpuCount=4 exit 0; MaxDpuCount=3 and MinDpuCount=0.3 exit 2 with E2900 (not one of the allowed values)"
+  - test: "aws cloudformation deploy with MaxDpuCount=3"
+    result: "PASS (rejected as expected)"
+    details: "ValidationError at CreateChangeSet: Parameter 'MaxDpuCount' must be one of AllowedValues; no stack created"
+  - test: "athena-workgroup.yaml with MinDpuCount=4 and MaxDpuCount=1"
+    result: "PASS (rejected as expected)"
+    details: "CloudFormation accepted both values; Athena returned 'Max DPU Count (1.0) must be greater than or equal to Min DPU Count (4.0)' (HTTP 400) on CreateWorkGroup; stack ROLLBACK_COMPLETE, then deleted"
+  - test: "athena-workgroup.yaml with valid values, workgroup dd26h3-wg"
+    result: "PASS"
+    details: "EngineVersion DuckDB (effective DuckDB), EnforceWorkGroupConfiguration true, athena-execution-properties min-dpu-count 1 and max-dpu-count 4 returned by get-work-group"
+  - test: "Two queries on the DuckDB workgroup"
+    result: "PASS"
+    details: "SELECT version(), 42 succeeded, TotalExecutionTimeInMillis 397, DpuCount 1.0; read_parquet GROUP BY on the access point returned the same two rows as the Lambda route, TotalExecutionTimeInMillis 960, DataScannedInBytes 14770, DpuCount 1.0"
+  - test: "DpuConsumedInMillis of those two queries"
+    result: "recorded"
+    details: "Absent when read right after the queries, and absent again about 29 and about 12 minutes later (batch-get-query-execution); the cause was not isolated"
+  - test: "Deleting the workgroup stack with RecursiveDelete=false"
+    result: "recorded"
+    details: "DELETE_FAILED: WorkGroup is not empty (after the two queries); the workgroup was removed with aws athena delete-work-group --recursive-delete-option and the stack deleted; the template default is RecursiveDelete true"
+  - test: "scripts/cleanup.sh"
+    result: "PASS"
+    details: "Deleted the stack, listed 6 retained layer versions (1 to 6) and deleted them after the second confirmation"
+query_results:
+  group_by:
+    query: "SELECT region, COUNT(*) AS cnt, ROUND(SUM(amount),2) AS total FROM read_parquet('s3://<alias>/data/data.parquet') WHERE flag = true GROUP BY region ORDER BY region"
+    result:
+      - { region: "eu-west-1", cnt: 3333, total: 833333.5 }
+      - { region: "us-east-1", cnt: 3333, total: 833166.5 }
+    reference:
+      - { region: "eu-west-1", cnt: 3333, total: 833333.5 }
+      - { region: "us-east-1", cnt: 3333, total: 833166.5 }
+    matches_source: true
+# Timings (single invocations; small, cache-resident file; not production-scale)
+benchmark:
+  cold_start_1024mb:
+    runs: 3
+    duration_ms: [2895.76, 2769.80, 2915.78]
+    init_duration_ms: [390.75, 469.30, 484.62]
+    connection_setup_ms: [2537.17, 2421.55, 2521.34]    # handler init_time_ms
+    load_httpfs_ms: [479.3, 496.8, 577.2]
+    load_aws_ms: [1640.9, 1467.5, 1482.9]
+    query_ms: [339.49, 338.96, 380.09]
+    max_memory_used_mb: [227, 227, 230]
+  warm_duration_ms_1024mb: [42.60, 43.35, 48.77, 46.76, 52.17, 57.66]
+  warm_query_ms_1024mb: [39.95, 40.89, 46.24, 44.13, 49.39, 54.97]
+  warm_max_memory_used_mb_1024mb: [229, 229, 227, 227, 231, 231]
+  previous_run_2026_12_24:
+    cold_start_duration_ms: [1523.24, 1530.15, 1646.65]
+    max_memory_used_mb: 185
+  notes: "Each cold start followed a configuration update of the function, which starts a new execution environment."
+# Verification level
+current_level: "Functional Verified"
+scope: "DuckDB 2.0.1 Lambda deployed by deploy.sh (outside the VPC), its redeploy and rollback paths, the query-failure alarm, the fail-closed extension paths, and the DuckDB-engine workgroup template with DPU limits, on one small Parquet file through an internet-origin access point"
+out_of_scope:
+  - "DeployInVpc=true and a VPC-scoped access point (reason: time and budget; needs a NAT gateway or an interface endpoint)"
+  - "Files larger than 144 KB, concurrency, spill to /tmp/duckdb_tmp (reason: time and budget)"
+  - "The Errors, Throttles and Duration alarms entering ALARM (reason: time)"
+  - "A request after the role's credentials expire, in a long-lived execution environment (reason: time)"
+  - "lock_configuration and the other settings in DuckDB 'Securing extensions' (reason: time)"
+  - "EnableWriteBack true and false, reserved concurrency and 3,008 MB (run in the 2026-12-25 record; the code paths did not change)"
+  - "A DuckDB version other than 2.0.1 (reason: time)"
+known_limitations:
+  - "A query that fails inside DuckDB is returned as statusCode 500 in the response body, so Lambda does not count it in Errors; QueryFailuresAlarm counts it from the query_failed log line."
+  - "The DuckDB-engine workgroup returned DpuCount 1.0 and no DpuConsumedInMillis for two queries, up to about 29 minutes after completion."
+  - "A max-dpu-count below min-dpu-count is rejected by Athena at creation, not by CloudFormation or cfn-lint."
+  - "Timings are single invocations on a 117 KB file."
+# Teardown (this run created only disposable resources; existing resources untouched)
+teardown:
+  disposable_created: ["CloudFormation stacks for the function and for the workgroup", "Lambda function, 6 layer versions, IAM role, log group, metric filter, 4 function alarms", "Athena workgroup with 2 alarms", "artifact S3 bucket with the layers, the function code and query results", "dd26h3_vol volume", "dd26h3-ap access point"]
+  teardown_order: ["workgroup stack", "function stack and retained layer versions (scripts/cleanup.sh)", "object in the access point", "artifact bucket", "access point (Amazon FSx detach-and-delete API)", "volume (SkipFinalBackup)"]
+  result: "Name lists of volumes, access points, buckets, stacks, Lambda functions, layers, IAM roles, log groups, Athena workgroups, CloudWatch alarms and metric filters (1,359 lines) taken before and after the run are identical; no name containing dd26h3 remained"

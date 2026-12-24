@@ -8,7 +8,7 @@ import sys
 
 import pytest
 
-pytest.importorskip("duckdb")
+duckdb = pytest.importorskip("duckdb")
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "lambda"))
 
 import handler  # noqa: E402
@@ -69,11 +69,77 @@ def test_secret_uses_credential_chain_without_keys(monkeypatch):
         def execute(self, sql):
             statements.append(sql)
 
-    monkeypatch.setattr(handler, "_secret_created_at", 0.0)
-    assert handler._refresh_secret(Recorder(), force=True) is True
+    handler._create_secret(Recorder())
     sql = statements[0]
     assert "PROVIDER credential_chain" in sql
     assert "s3.eu-west-1.amazonaws.com" in sql
     assert "test-key-id-not-a-real-key" not in sql
-    # A second call inside the refresh window does not create the secret again.
-    assert handler._refresh_secret(Recorder()) is False
+
+
+def _fake_extension_dir(tmp_path, conn, names):
+    version = conn.execute("SELECT version()").fetchone()[0]
+    platform = conn.execute("PRAGMA platform").fetchone()[0]
+    base = tmp_path / version / platform
+    base.mkdir(parents=True)
+    for name in names:
+        (base / f"{name}.duckdb_extension").write_bytes(b"x")
+
+
+def test_bundled_extensions_present_needs_both_files(tmp_path, monkeypatch):
+    conn = duckdb.connect()
+    monkeypatch.setattr(handler, "BUNDLED_EXTENSION_DIR", str(tmp_path))
+    _fake_extension_dir(tmp_path, conn, ["httpfs"])
+    assert handler._bundled_extensions_present(conn) is False
+    (next(tmp_path.glob("*/*")) / "aws.duckdb_extension").write_bytes(b"x")
+    assert handler._bundled_extensions_present(conn) is True
+
+
+def test_missing_bundle_fails_closed_by_default(tmp_path, monkeypatch):
+    conn = duckdb.connect()
+    monkeypatch.setattr(handler, "BUNDLED_EXTENSION_DIR", str(tmp_path))
+    monkeypatch.delenv("DUCKDB_ALLOW_RUNTIME_INSTALL", raising=False)
+    with pytest.raises(RuntimeError, match="not found"):
+        handler._load_extensions(conn)
+
+
+def test_runtime_install_runs_only_when_allowed(tmp_path, monkeypatch):
+    monkeypatch.setattr(handler, "BUNDLED_EXTENSION_DIR", str(tmp_path))
+    monkeypatch.setenv("DUCKDB_ALLOW_RUNTIME_INSTALL", "true")
+    statements = []
+
+    class Recorder:
+        def execute(self, sql):
+            statements.append(sql)
+
+            class Result:
+                def fetchone(self_inner):
+                    return ["v-test"]
+
+            return Result()
+
+    assert handler._load_extensions(Recorder()) == "downloaded"
+    assert "INSTALL httpfs;" in statements and "INSTALL aws;" in statements
+
+
+def test_damaged_bundled_file_is_not_replaced_by_a_download(tmp_path, monkeypatch):
+    """Both files present but not valid extensions: LOAD raises, and nothing is installed."""
+    conn = duckdb.connect()
+    monkeypatch.setattr(handler, "BUNDLED_EXTENSION_DIR", str(tmp_path))
+    monkeypatch.setenv("DUCKDB_ALLOW_RUNTIME_INSTALL", "true")
+    _fake_extension_dir(tmp_path, conn, ["httpfs", "aws"])
+    with pytest.raises(duckdb.Error):
+        handler._load_extensions(conn)
+
+
+class _Context:
+    memory_limit_in_mb = 1024
+
+
+def test_failed_query_is_logged_with_the_marker_and_returns_500(monkeypatch, caplog):
+    """The CloudWatch Logs metric filter in template.yaml matches this marker."""
+    conn = duckdb.connect()
+    monkeypatch.setattr(handler, "_get_connection", lambda: conn)
+    with caplog.at_level("ERROR"):
+        response = handler.lambda_handler({"query": "SELECT * FROM no_such_table"}, _Context())
+    assert response["statusCode"] == 500
+    assert any(handler.FAILURE_MARKER in record.getMessage() for record in caplog.records)
