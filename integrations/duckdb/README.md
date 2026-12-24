@@ -117,7 +117,7 @@ One run on 2026-12-24 in `ap-northeast-1` (one 144 KB Parquet file, a disposable
 | Athena DuckDB engine | `SELECT` on a Glue table, `CREATE TABLE AS`, `INSERT INTO`, `COPY ... TO`, Iceberg `CREATE`/`INSERT`/`UPDATE`/`DELETE` | Succeeded; Athena engine version 3 read the written data |
 | DuckDB 2.0.1 + Athena extension | `ATTACH` a DuckDB workgroup, `SELECT`, `ATHENA_QUERY()`, `INSERT INTO` | Succeeded |
 
-Syntax of the Athena extension as published in the [AWS announcement post](https://dev.to/aws/duckdb-meet-amazon-athena-2lj4) (read 2026-12-25). The exact statements this repository's run used are not recorded.
+Syntax of the Athena extension as published in the [AWS announcement post](https://dev.to/aws/duckdb-meet-amazon-athena-2lj4) (read 2026-12-25). The 2026-12-24 run used the same statements, with `Region 'ap-northeast-1'` and a disposable DuckDB workgroup.
 
 ```sql
 CREATE EXTENSION REPOSITORY IF NOT EXISTS aws.amazon.com;

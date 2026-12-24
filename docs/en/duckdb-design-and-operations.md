@@ -111,7 +111,7 @@ When a query takes far longer than before:
 ## Preview risk and rollback
 
 - AWS advises keeping production workloads on engine version 3 until general availability.
-- New workgroups can default to the DuckDB engine during the Preview (not verified against an AWS page here). State the engine in infrastructure as code: CloudFormation `AWS::Athena::WorkGroup` with `WorkGroupConfiguration.EngineVersion.SelectedEngineVersion` set to `DuckDB` for DuckDB workgroups, and to an explicit engine version 3 value for the others.
+- New workgroups use the DuckDB engine by default during the Preview in supported Regions; existing workgroups keep their engine ([Athena FAQ](https://aws.amazon.com/athena/faqs/), read 2026-12-24). State the engine in infrastructure as code: CloudFormation `AWS::Athena::WorkGroup` with `WorkGroupConfiguration.EngineVersion.SelectedEngineVersion` set to `DuckDB` for DuckDB workgroups, and to an explicit engine version 3 value for the others.
 - Rollback: change the workgroup's engine version back to engine version 3 and run the query again. The tables stay in the Glue Data Catalog and on the access point, so no data moves. Statements the DuckDB engine does not support (see [Table formats and maintenance](#table-formats-and-maintenance)) run on engine version 3 against the same tables.
 - The engine accepts one statement per query. Session statements such as `SET`, `ATTACH` and `INSTALL` are not supported inside it, and Athena manages query results for 24 hours.
 

@@ -111,7 +111,7 @@ DuckDB がアクセスポイント上のテーブルへ到達する経路です�
 ## プレビューのリスクとロールバック
 
 - AWS は、一般提供までは本番ワークロードをエンジンバージョン 3 に残すよう案内しています。
-- プレビュー中は、新しいワークグループの既定が DuckDB エンジンになることがあります（ここでは AWS のページで確認していません）。インフラのコードでエンジンを明示します。CloudFormation の `AWS::Athena::WorkGroup` で、`WorkGroupConfiguration.EngineVersion.SelectedEngineVersion` に、DuckDB のワークグループでは `DuckDB`、それ以外ではエンジンバージョン 3 の値を明示します。
+- プレビュー中、対応リージョンの新しいワークグループは、既定で DuckDB エンジンになります。既存のワークグループは、エンジンが変わりません（[Athena の FAQ](https://aws.amazon.com/athena/faqs/)、2026-12-24 に確認）。インフラのコードでエンジンを明示します。CloudFormation の `AWS::Athena::WorkGroup` で、`WorkGroupConfiguration.EngineVersion.SelectedEngineVersion` に、DuckDB のワークグループでは `DuckDB`、それ以外ではエンジンバージョン 3 の値を明示します。
 - ロールバック: ワークグループのエンジンバージョンをエンジンバージョン 3 に戻し、クエリをもう一度実行します。テーブルは Glue Data Catalog とアクセスポイントに残るので、データは移動しません。DuckDB エンジンがサポートしない文（[テーブル形式とメンテナンス](#テーブル形式とメンテナンス)を参照）は、同じテーブルに対してエンジンバージョン 3 で実行します。
 - エンジンは 1 クエリにつき 1 文だけ受け付けます。`SET`、`ATTACH`、`INSTALL` などのセッション文はエンジン内ではサポートされず、クエリ結果は Athena が 24 時間管理します。
 

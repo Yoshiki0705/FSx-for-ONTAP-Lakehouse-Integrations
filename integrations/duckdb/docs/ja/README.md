@@ -117,7 +117,7 @@ AWS は、条件付き書き込み、オブジェクトのバージョニング�
 | Athena の DuckDB エンジン | Glue テーブルへの `SELECT`、`CREATE TABLE AS`、`INSERT INTO`、`COPY ... TO`、Iceberg の `CREATE`/`INSERT`/`UPDATE`/`DELETE` | 成功。書いたデータを Athena エンジンバージョン 3 が読めた |
 | DuckDB 2.0.1 + Athena 拡張 | DuckDB ワークグループへの `ATTACH`、`SELECT`、`ATHENA_QUERY()`、`INSERT INTO` | 成功 |
 
-[AWS の発表記事](https://dev.to/aws/duckdb-meet-amazon-athena-2lj4)（2026-12-25 に確認）が公開している Athena 拡張の構文です。このリポジトリの実行が使った文そのものは記録していません。
+[AWS の発表記事](https://dev.to/aws/duckdb-meet-amazon-athena-2lj4)（2026-12-25 に確認）が公開している Athena 拡張の構文です。2026-12-24 の実行も同じ文を使い、`Region 'ap-northeast-1'` と使い捨ての DuckDB ワークグループを指定しました。
 
 ```sql
 CREATE EXTENSION REPOSITORY IF NOT EXISTS aws.amazon.com;
