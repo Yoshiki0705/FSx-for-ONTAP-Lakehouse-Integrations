@@ -255,6 +255,7 @@ graph TD
 | | [S3 Annotations Evaluation](./s3-annotations-governance-evaluation.md) | S3 Annotations for governance |
 | | [Zero-copy Media Governance](./zero-copy-media-governance.md) | Media governance |
 | | [Recovery Semantics](./recovery-semantics.md) | Snapshot vs Time Travel |
+| | [Glue Data Catalog Lineage](./glue-data-catalog-lineage.md) | What the lineage graph shows for tables on S3 Access Points aliases |
 | **AI/ML** | [Iceberg Metadata Catalog](./iceberg-metadata-catalog.md) | AI catalog design |
 | | [Unstructured Data Access](./unstructured-data-access.md) | Unstructured data access |
 | | [Databricks FILE type Evaluation](./databricks-file-type-evaluation.md) | Multimodal data in Delta columns, object-tag bridge, three-layer metadata design |

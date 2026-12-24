@@ -255,6 +255,7 @@ graph TD
 | | [S3 Annotations 評価](./s3-annotations-governance-evaluation.md) | S3 Annotations のガバナンス活用 |
 | | [Zero-copy Media Governance](./zero-copy-media-governance.md) | メディアガバナンス |
 | | [Recovery Semantics](./recovery-semantics.md) | Snapshot vs Time Travel |
+| | [Glue Data Catalog Lineage](./glue-data-catalog-lineage.md) | S3 Access Points のエイリアス上のテーブルで、リネージのグラフに何が出るか |
 | **AI/ML** | [Iceberg Metadata Catalog](./iceberg-metadata-catalog.md) | AI カタログ設計 |
 | | [Unstructured Data Access](./unstructured-data-access.md) | 非構造化データアクセス |
 | | [Databricks FILE 型評価](./databricks-file-type-evaluation.md) | Delta 列でのマルチモーダルデータ、オブジェクトタグの橋渡し、3 層メタデータ設計 |
