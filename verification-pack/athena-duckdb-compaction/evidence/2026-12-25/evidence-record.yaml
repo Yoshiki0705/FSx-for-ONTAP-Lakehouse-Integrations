@@ -1,0 +1,148 @@
+# Verification Evidence Record
+# Iceberg compaction effect on Amazon Athena engine version 3 and Amazon Athena powered by DuckDB (Preview)
+# over an Amazon FSx for NetApp ONTAP S3 Access Point. One run on a disposable volume and access point.
+test_id: "ATHENA-DUCKDB-COMPACTION-001"
+date_tested: "2026-12-25"   # JST
+tester: ""  # role: Storage/Analytics verification (public-output: no personal name)
+region: "ap-northeast-1"
+file_system_id: "fs-0EXAMPLE1111aaaaa"   # existing Single-AZ file system, reused
+file_system_deployment_type: "SINGLE_AZ_1"
+file_system_throughput_capacity_mbps: 128
+ontap_version: "not retrieved in this run"
+svm_id: "svm-0EXAMPLE5555eeeee"               # existing SVM, reused
+svm_ad_joined: "not retrieved in this run"
+svm_security_style: "not retrieved"           # the Amazon FSx API returns no root security style for the SVM
+volume_id: "fsvol-0EXAMPLE6666fffff"          # DISPOSABLE volume, created and deleted this run
+volume_security_style: "UNIX"                 # set on create-volume
+volume_size_mib: 2048
+ap_name: "dd26c-ap"                           # DISPOSABLE access point, created and deleted this run
+ap_network_origin: "INTERNET"
+ap_file_system_user_type: "UNIX"
+ap_file_system_user_name: "root"
+services:
+  - name: "Amazon Athena engine version 3"
+    workgroup: "created for this run; results to a disposable S3 bucket; EnforceWorkGroupConfiguration=false"
+    role: "writes (INSERT, DELETE, OPTIMIZE, VACUUM) and reads"
+  - name: "Amazon Athena powered by DuckDB (Preview)"
+    workgroup: "created for this run; engine DuckDB; athena-execution-properties min-dpu-count 1, max-dpu-count 12 (accepted; the get-work-group response returned both values)"
+    role: "reads only"
+aws_cli_version: "2.38.3"
+boto3_version: "1.45.8"
+catalog: "AWS Glue Data Catalog"
+table:
+  ddl: "CREATE TABLE dd26c_db.events (id bigint, ts timestamp, store int, amount double, day date) LOCATION 's3://<access point alias>/ice/events/' TBLPROPERTIES ('table_type'='ICEBERG','format'='parquet')"
+  format_version: "2 (engine version 3 default; not read back from the metadata in this run)"
+  partitioning: "none"
+  base_load: "one INSERT ... SELECT, 300,000 rows (id 1 to 300,000), 90 distinct day values"
+  data_compression: "zstd (write_compression table property)"
+fragmentation_workload:
+  micro_batch_inserts: { statements_committed: 300, rows_per_statement: "100 to 500" }
+  deletes: { statements_committed: 40, id_range_width: "6 to 61 ids", note: "31 committed in the 4-session phase, 9 more run one at a time" }
+  sessions: 4
+  failed_attempts_in_4_session_phase: 192   # attempts that returned FAILED and were repeated; the failure text was not retained
+  deletes_not_committed_in_4_session_phase: 9   # 12 attempts each
+  snapshots_after: 341   # 1 base load + 300 inserts + 40 deletes
+  snapshot_operations: { append: 301, overwrite: 40 }
+  rows_after: 386979
+  rows_written_in_data_files: 388351   # sum of record_count in the data files; 1,372 rows are removed by delete files at read time
+table_layout:   # engine version 3 `$files` lists data files only; delete files were counted from the S3 listing
+  before_compaction:
+    data_files: 301
+    data_file_total_bytes: 1834844
+    data_file_median_rows: "not retrieved"
+    delete_files: "40 (inferred, see note)"
+    objects_under_table_prefix: 1784
+    objects_under_data_dir: 533
+    objects_under_metadata_dir: 1251
+    total_bytes_under_prefix: 74212414
+    snapshots: 341
+    note: "232 objects under data/ are not listed as data files: this equals 40 delete files from successful DELETE statements plus 192 failed attempts. The split was not confirmed by reading the files."
+  after_optimize:   # OPTIMIZE ... REWRITE DATA USING BIN_PACK
+    data_files: 1
+    data_file_total_bytes: 1471650
+    rows_in_data_file: 386979
+    objects_under_table_prefix: 1832
+    objects_under_data_dir: 534
+    objects_under_metadata_dir: 1298
+    total_bytes_under_prefix: 76367548
+    snapshots: 342
+  after_vacuum_default_retention:   # VACUUM with the default snapshot retention (5 days)
+    objects_under_table_prefix: 1832
+    total_bytes_under_prefix: 76367548
+    snapshots: 342
+    note: "No object removed: every snapshot is younger than the retention."
+  after_vacuum_60s_retention:   # table properties vacuum_max_snapshot_age_seconds=60, vacuum_min_snapshots_to_keep=1, VACUUM run 70 s later
+    data_files: 1
+    objects_under_table_prefix: 148
+    objects_under_data_dir: 1
+    objects_under_metadata_dir: 147
+    metadata_objects_by_type: { metadata_json: 101, avro: 46 }
+    total_bytes_under_prefix: 30690662
+    metadata_json_bytes: 28868958
+    snapshots: 1
+maintenance_statements:   # engine version 3, one run each
+  optimize: { state: SUCCEEDED, total_ms: 5078, engine_ms: 4919, data_scanned_bytes: 1654960 }
+  vacuum_default_retention: { state: SUCCEEDED, total_ms: 61606, engine_ms: 61440, data_scanned_bytes: 0 }
+  vacuum_60s_retention: { state: SUCCEEDED, total_ms: 6853, engine_ms: 6683, data_scanned_bytes: 0 }
+queries:   # SELECT store, sum(amount) FROM dd26c_db.events [WHERE day ...] GROUP BY store
+  note: "Per query: 1 warm-up, 3 timed runs; columns are the median of the 3 timed runs unless a list is shown. Cost is computed per run and the median is shown."
+  pricing: "DuckDB engine 0.35 USD per DPU-hour per millisecond with a 100 ms minimum (AWS Price List entry recorded in the 2026-12-24 record). Engine version 3 5 USD per TB scanned with a 10 MB minimum (10,000,000 bytes used); neither price re-queried in this run."
+  dpu_reading: "DpuCount and DpuConsumedInMillis were read from GetQueryExecution several minutes after completion; engine version 3 returned neither."
+  results:
+    - { phase: before_compaction, engine: engine_v3, query: "1 day", total_ms: 3193, engine_ms: 3034, planning_ms: 188, queue_ms: 93, data_scanned_bytes: 12934, cost_usd: 0.000050, total_ms_runs: [3193, 3229, 2759] }
+    - { phase: before_compaction, engine: engine_v3, query: "1 month", total_ms: 2973, engine_ms: 2833, planning_ms: 186, queue_ms: 64, data_scanned_bytes: 78300, cost_usd: 0.000050, total_ms_runs: [3264, 2973, 2668] }
+    - { phase: before_compaction, engine: engine_v3, query: "all days (filter covers every day)", total_ms: 3113, engine_ms: 2971, planning_ms: 192, queue_ms: 69, data_scanned_bytes: 258194, cost_usd: 0.000050, total_ms_runs: [3798, 2846, 3113] }
+    - { phase: before_compaction, engine: engine_v3, query: "all rows (no filter)", total_ms: 3061, engine_ms: 2927, planning_ms: 178, queue_ms: 95, data_scanned_bytes: 235809, cost_usd: 0.000050, total_ms_runs: [3061, 3101, 3054] }
+    - { phase: before_compaction, engine: duckdb, query: "1 day", total_ms: 2204, engine_ms: 1977, planning_ms: 1161, queue_ms: 127, data_scanned_bytes: 12696, cost_usd: 0.000102, total_ms_runs: [2204, 2238, 2025], dpu_count_runs: [1, 1, 1], dpu_ms_runs: [1046, 1051, 959] }
+    - { phase: before_compaction, engine: duckdb, query: "1 month", total_ms: 6137, engine_ms: 5909, planning_ms: 1846, queue_ms: 141, data_scanned_bytes: 78062, cost_usd: 0.004501, total_ms_runs: [6137, 6236, 5974], dpu_count_runs: [8, 8, 1], dpu_ms_runs: [46292, 47056, 2918] }
+    - { phase: before_compaction, engine: duckdb, query: "all days (filter covers every day)", total_ms: 14930, engine_ms: 14714, planning_ms: 1905, queue_ms: 132, data_scanned_bytes: 258194, cost_usd: 0.000720, total_ms_runs: [15311, 14791, 14930], dpu_count_runs: [8, 1, 1], dpu_ms_runs: [119748, 7336, 7403] }
+    - { phase: before_compaction, engine: duckdb, query: "all rows (no filter)", total_ms: 15672, engine_ms: 15467, planning_ms: 2258, queue_ms: 131, data_scanned_bytes: 235809, cost_usd: 0.011604, total_ms_runs: [15299, 15672, 15684], dpu_count_runs: [8, 1, 8], dpu_ms_runs: [119360, 7778, 122460] }
+    - { phase: after_compaction, engine: engine_v3, query: "1 day", total_ms: 1333, engine_ms: 1198, planning_ms: 379, queue_ms: 105, data_scanned_bytes: 39745, cost_usd: 0.000050, total_ms_runs: [1333, 1420, 1059] }
+    - { phase: after_compaction, engine: engine_v3, query: "1 month", total_ms: 1987, engine_ms: 1854, planning_ms: 406, queue_ms: 67, data_scanned_bytes: 39745, cost_usd: 0.000050, total_ms_runs: [2520, 1108, 1987] }
+    - { phase: after_compaction, engine: engine_v3, query: "all days (filter covers every day)", total_ms: 1107, engine_ms: 945, planning_ms: 321, queue_ms: 93, data_scanned_bytes: 39507, cost_usd: 0.000050, total_ms_runs: [1528, 946, 1107] }
+    - { phase: after_compaction, engine: engine_v3, query: "all rows (no filter)", total_ms: 965, engine_ms: 794, planning_ms: 212, queue_ms: 109, data_scanned_bytes: 33079, cost_usd: 0.000050, total_ms_runs: [932, 965, 1005] }
+    - { phase: after_compaction, engine: duckdb, query: "1 day", total_ms: 1575, engine_ms: 1331, planning_ms: 996, queue_ms: 150, data_scanned_bytes: 39507, cost_usd: 0.000069, total_ms_runs: [1706, 1482, 1575], dpu_count_runs: [1, 1, 1], dpu_ms_runs: [786, 676, 714] }
+    - { phase: after_compaction, engine: duckdb, query: "1 month", total_ms: 1466, engine_ms: 1227, planning_ms: 925, queue_ms: 147, data_scanned_bytes: 39507, cost_usd: 0.000065, total_ms_runs: [1476, 1466, 1447], dpu_count_runs: [1, 1, 1], dpu_ms_runs: [669, 666, 672] }
+    - { phase: after_compaction, engine: duckdb, query: "all days (filter covers every day)", total_ms: 1471, engine_ms: 1253, planning_ms: 977, queue_ms: 134, data_scanned_bytes: 39507, cost_usd: 0.000066, total_ms_runs: [1636, 1471, 1386], dpu_count_runs: [1, 1, 1], dpu_ms_runs: [765, 675, 630] }
+    - { phase: after_compaction, engine: duckdb, query: "all rows (no filter)", total_ms: 1407, engine_ms: 1204, planning_ms: 943, queue_ms: 123, data_scanned_bytes: 33079, cost_usd: 0.000063, total_ms_runs: [1268, 1407, 1439], dpu_count_runs: [1, 1, 1], dpu_ms_runs: [574, 651, 663] }
+concurrency_note: "After compaction. N copies of the 1-day query submitted at once from one client, one thread each. Wall time includes the client polling interval of 1 s."
+concurrency:
+  - { engine: engine_v3, copies: 10, wall_s: 2.9, failed: 0, slowest_query_total_ms: 1906, summed_cost_usd: 0.000500 }
+  - { engine: engine_v3, copies: 30, wall_s: 3.3, failed: 0, slowest_query_total_ms: 2434, summed_cost_usd: 0.001500 }
+  - { engine: duckdb, copies: 10, wall_s: 2.2, failed: 0, slowest_query_total_ms: 1468, summed_cost_usd: 0.000614, dpu_count_per_run: 1, summed_dpu_ms: 6316 }
+  - { engine: duckdb, copies: 30, wall_s: 2.3, failed: 0, slowest_query_total_ms: 1656, summed_cost_usd: 0.001916, dpu_count_per_run: 1, summed_dpu_ms: 19709 }
+spend:
+  duckdb_engine_computed_usd: 0.063   # all DuckDB queries of the run, warm-ups and concurrency included
+  budget_usd: 3
+reading_of_the_results:
+  duckdb_engine_pattern: "Reproduced in direction, at a smaller scale than the published measurement. Before compaction the DuckDB engine took 2.2 s (1 day) to 15.7 s (all rows) per query and used 8 DPUs in some runs; after compaction every query took 1.4 to 1.6 s on 1 DPU. No query approached the 5-minute limit."
+  engine_v3_pattern: "Engine version 3 took 3.0 to 3.2 s before and 1.0 to 2.0 s after."
+  scale_difference: "This table had 301 data files and 40 delete files; the published table had about 1,500 data files and 52,000 delete files."
+current_level: "Functional Verified"
+scope: "Iceberg v2 table on an internet-origin FSx for ONTAP S3 Access Point, 300,000 base rows, 301 data files before compaction, one run, engine version 3 for writes and maintenance, engine version 3 and the DuckDB engine for reads"
+out_of_scope:
+  - "Layouts with thousands of data files or tens of thousands of delete files (time: each statement is one commit)"
+  - "Tables larger than the 1.5 MB compacted table of this run, and scans of 100 GB or more (budget and time)"
+  - "Delete files written by the DuckDB engine, and compaction of them (time)"
+  - "Glue Data Catalog table optimizers on an access point location (time)"
+  - "VPC-origin access points and Lake Formation-managed locations (time)"
+  - "More than 30 concurrent queries; concurrent writers other than 4 sessions (time)"
+  - "Effect of the scans on NFS or SMB clients of the volume (time)"
+known_limitations:
+  - "One run per cell; the three timed runs of one query differ (see total_ms_runs)"
+  - "The DuckDB engine allocated 1 or 8 DPUs for the same query on the same table; the workgroup limit was 12 and the allocation within it was not set by this run"
+  - "Engine version 3 `$files` did not list delete files"
+  - "Query results of both workgroups were written to a disposable S3 bucket, not to the volume"
+teardown:
+  disposable_created: ["volume", "access point", "Athena workgroups (2)", "Glue database and 1 table", "results S3 bucket"]
+  order: ["Glue table and database", "Athena workgroups (recursive)", "results bucket objects and bucket (see verified)", "objects on the access point", "access point (Amazon FSx API)", "volume (SkipFinalBackup)"]
+  verified:
+    glue_database: "name list equals the pre-run list (3 databases)"
+    athena_workgroups: "name list equals the pre-run list (4 workgroups)"
+    access_point_objects: "list-objects-v2 returned KeyCount null (0 objects) before the access point was deleted"
+    access_point: "name no longer listed; list equals the pre-run list (9 access points)"
+    volume: "describe-volumes -> VolumeNotFound; name list equals the pre-run list (35 volumes)"
+    results_bucket: "present at the time of writing; holds Athena result files only (672 objects); not yet deleted"
+reviewer: ""
+review_date: ""
+review_notes: ""

@@ -14,7 +14,7 @@ Amazon FSx for NetApp ONTAP（FSx for ONTAP）のデータに対して、S3 Acce
 | DuckDB の Athena 拡張 | ノートブックやノート PC で DuckDB SQL を使い、重い処理は Athena に任せたい | Lake Formation が提供する制御が必要（[セキュリティ上の位置づけ](#セキュリティ上の位置づけ)を参照） |
 | Lambda や EC2 上の DuckDB | データの近くの小さな関数、独自コード、Glue テーブルなしの `COPY ... TO` での書き戻しが必要 | スキャンが大きい、または繰り返す（[ライブのボリュームとコピーの選択](#ライブのボリュームとコピーの選択)を参照）。処理が 1 台に収まらない |
 
-DuckDB エンジンで得られるものです。Amazon S3 上で測定され、ここでは再現していない公開測定では、数十 MB のコンパクション済み Iceberg テーブルで、DuckDB エンジンは 1 クエリあたり約 0.00008 USD（エンジンバージョン 3 は 0.00005〜0.00041 USD）、1.5〜1.9 秒でした。コンパクション前の同じテーブルは 1 クエリあたり約 0.116 USD でした（[出典](https://nttdocomo-developers.jp/entry/2026/12/24/090000_14)、2026-12-25 に確認）。出典は、「50% 低コスト」という数字が 100 GB を超えるクエリに当てはまると述べています。FSx for ONTAP では測っていません。
+DuckDB エンジンで得られるものです。Amazon S3 上で測定され、ここでは再現していない公開測定では、数十 MB のコンパクション済み Iceberg テーブルで、DuckDB エンジンは 1 クエリあたり約 0.00008 USD（エンジンバージョン 3 は 0.00005〜0.00041 USD）、1.5〜1.9 秒でした。コンパクション前の同じテーブルは 1 クエリあたり約 0.116 USD でした（[出典](https://nttdocomo-developers.jp/entry/2026/12/24/090000_14)、2026-12-25 に確認）。出典は、「50% 低コスト」という数字が 100 GB を超えるクエリに当てはまると述べています。FSx for ONTAP のアクセスポイント上の小さな再現は、「ファイルのレイアウトが DuckDB エンジンの請求額を決める」にあります。
 
 関連ページ: [エンジン選択ガイド](engine-selection-guide.md)、[統合の README](../../integrations/duckdb/docs/ja/README.md)。
 
@@ -51,9 +51,9 @@ DuckDB エンジンで得られるものです。Amazon S3 上で測定され、
 
 - **Iceberg のフォーマットバージョン。** Athena のエンジンバージョン 3 は Iceberg v2 のテーブルを作り、v3 のテーブルは読み書きできません。v2 から v3 へのアップグレードは一方向で、アップグレードしたテーブルはエンジンバージョン 3 から問い合わせられなくなります（[AWS 規範ガイダンス](https://docs.aws.amazon.com/prescriptive-guidance/latest/apache-iceberg-on-aws/working-with-iceberg-tables-by-using-athena-sql-queries.html)、2026-12-25 に確認）。AWS の発表記事は、DuckDB エンジンが Iceberg v3 を読み書きできると述べています（[記事](https://dev.to/aws/duckdb-meet-amazon-athena-2lj4)、2026-12-25 に確認）。このリポジトリはどちらも試しておらず、DuckDB エンジンは `OPTIMIZE` と `VACUUM` を実行できません。エンジンバージョン 3 が読む、またはメンテナンスする必要があるテーブルは v2 のままにします。このリポジトリが検証したのは v2 だけです。
 - **delete が溜まる。** Athena の `UPDATE` と `DELETE` は position delete ファイルを書きます（merge-on-read）。以降のクエリは、それを毎回適用します。
-- **メンテナンスは別の場所で実行する。** DuckDB エンジンは `OPTIMIZE`、`VACUUM`、スナップショットの期限切れ、孤立ファイルの削除、コンパクションをサポートしません（[AWS ドキュメント](https://docs.aws.amazon.com/athena/latest/ug/duckdb-considerations-limitations.html)）。`OPTIMIZE ... REWRITE DATA USING BIN_PACK` と `VACUUM` はエンジンバージョン 3 で実行するか、Glue Data Catalog のテーブルオプティマイザー（コンパクション、スナップショットの保持、孤立ファイルの削除。[AWS Glue ドキュメント](https://docs.aws.amazon.com/glue/latest/dg/table-optimizers.html)）を有効にします。エンジンバージョン 3 の `OPTIMIZE` と `VACUUM` は、エンジンバージョン 3 が書いたアクセスポイント上のテーブルで実行しました（[証跡](../../verification-pack/athena-iceberg/evidence/2026-08-06/evidence-record.yaml)）。DuckDB エンジンが書いた delete ファイルのコンパクションは実行しておらず、Glue のテーブルオプティマイザーも、アクセスポイントのロケーションに対して実行していません。
-- **`VACUUM` に必要なもの。** クエリ実行ロールに、そのロケーションへの `s3:DeleteObject` が必要です。アクセスポイントのファイルシステムユーザーも、ファイルを削除できる権限が必要です。権限がないと、文は成功しますが何も削除しません（[AWS ドキュメント](https://docs.aws.amazon.com/athena/latest/ug/vacuum-statement.html)、2026-12-25 に確認）。既定値: 5 日（432,000 秒）より古いスナップショットを期限切れにし、スナップショットは最低 1 つ残し、古いメタデータファイルは 100 個残します。期限切れにしたスナップショットへのタイムトラベルはできなくなります。結果は、前後でファイルの一覧（または `$files`）を取って確認します。権限を外したアクセスポイントでの動作は試していません。
-- **ファイルのレイアウトが DuckDB エンジンの請求額を決める。** 公開されている 1 件の測定（[出典](https://nttdocomo-developers.jp/entry/2026/12/24/090000_14)、2026-12-25 に確認。ここでは再現していません）では、東京の Iceberg v2 テーブル（データファイル約 1,500、position delete ファイル約 52,000）で、DuckDB エンジンは `OPTIMIZE ... BIN_PACK` の前に 1 クエリ約 100 秒（12 DPU）、後に約 1.8 秒でした。エンジンバージョン 3 は前が 4〜41 秒、後が 2〜3 秒でした。FSx for ONTAP のアクセスポイントでの同様の測定はなく、再現は予定していますが、ここでは主張しません。
+- **メンテナンスは別の場所で実行する。** DuckDB エンジンは `OPTIMIZE`、`VACUUM`、スナップショットの期限切れ、孤立ファイルの削除、コンパクションをサポートしません（[AWS ドキュメント](https://docs.aws.amazon.com/athena/latest/ug/duckdb-considerations-limitations.html)）。`OPTIMIZE ... REWRITE DATA USING BIN_PACK` と `VACUUM` はエンジンバージョン 3 で実行するか、Glue Data Catalog のテーブルオプティマイザー（コンパクション、スナップショットの保持、孤立ファイルの削除。[AWS Glue ドキュメント](https://docs.aws.amazon.com/glue/latest/dg/table-optimizers.html)）を有効にします。エンジンバージョン 3 の `OPTIMIZE` と `VACUUM` は、エンジンバージョン 3 が書いたアクセスポイント上のテーブルで実行しました（[証跡](../../verification-pack/athena-iceberg/evidence/2026-08-06/evidence-record.yaml)）。2026-12-25 の実行では、`OPTIMIZE ... REWRITE DATA USING BIN_PACK` が 301 個のデータファイルと 40 個の delete ファイルを 1 個のデータファイル（1.5 MB、386,979 行）にし、スナップショットの保持期間を 60 秒にしたあとの `VACUUM` で、テーブルのプレフィックス配下のオブジェクトは 1,832 から 148 になりました（[証跡](../../verification-pack/athena-duckdb-compaction/evidence/2026-12-25/evidence-record.yaml)）。DuckDB エンジンが書いた delete ファイルのコンパクションは実行しておらず、Glue のテーブルオプティマイザーも、アクセスポイントのロケーションに対して実行していません。
+- **`VACUUM` に必要なもの。** クエリ実行ロールに、そのロケーションへの `s3:DeleteObject` が必要です。アクセスポイントのファイルシステムユーザーも、ファイルを削除できる権限が必要です。権限がないと、文は成功しますが何も削除しません（[AWS ドキュメント](https://docs.aws.amazon.com/athena/latest/ug/vacuum-statement.html)、2026-12-25 に確認）。既定値: 5 日（432,000 秒）より古いスナップショットを期限切れにし、スナップショットは最低 1 つ残し、古いメタデータファイルは 100 個残します。期限切れにしたスナップショットへのタイムトラベルはできなくなります。結果は、前後でファイルの一覧（または `$files`）を取って確認します。2026-12-25 の実行では、既定の保持期間の `VACUUM` はオブジェクトを 1 つも削除せず（前後とも 1,832 個）、`vacuum_max_snapshot_age_seconds` を 60、`vacuum_min_snapshots_to_keep` を 1 にすると、ファイルシステムユーザーが UNIX の `root` のアクセスポイントで、使われていないファイルを削除しました。権限を外したアクセスポイントでの動作は試していません。
+- **ファイルのレイアウトが DuckDB エンジンの請求額を決める。** 公開されている 1 件の測定（[出典](https://nttdocomo-developers.jp/entry/2026/12/24/090000_14)、2026-12-25 に確認。ここでは再現していません）では、東京の Iceberg v2 テーブル（データファイル約 1,500、position delete ファイル約 52,000）で、DuckDB エンジンは `OPTIMIZE ... BIN_PACK` の前に 1 クエリ約 100 秒（12 DPU）、後に約 1.8 秒でした。エンジンバージョン 3 は前が 4〜41 秒、後が 2〜3 秒でした。FSx for ONTAP のアクセスポイント上では、次のとおり測りました（セルごとに 1 回の実行、`ap-northeast-1`、2026-12-25、[証跡](../../verification-pack/athena-duckdb-compaction/evidence/2026-12-25/evidence-record.yaml)）。Iceberg v2 テーブルは、データファイル 301 個（1.8 MB）と delete ファイル 40 個で 386,979 行です。`SUM(amount) GROUP BY store` を、1 日、1 か月、全日、全行について実行しました（タイミングを測った 3 回の中央値）。`OPTIMIZE ... BIN_PACK` の前、DuckDB エンジンは 2.2、6.1、14.9、15.7 秒で、1 クエリあたり 0.000093〜0.011906 USD が課金されました。同じクエリが、ある実行では 1 DPU、別の実行では 8 DPU で動いたためで、実行時間は DPU 数で変わりませんでした。コンパクションの後は 1 DPU で 1.4〜1.6 秒、課金は 0.000056〜0.000076 USD でした。エンジンバージョン 3 は前が 3.0〜3.2 秒、後が 1.0〜2.0 秒で、課金はどちらも最小の 10 MB に当たる 0.00005 USD でした。方向は公開測定と一致し、大きさは一致しません。このテーブルのデータファイルは約 5 分の 1、delete ファイルは約 1,300 分の 1 で、最も遅いクエリは約 100 秒ではなく 15.7 秒でした。コンパクション後のテーブルで 1 日のクエリを 10 個と 30 個同時に実行して、すべて成功しました。壁時間はエンジンバージョン 3 が 2.9 秒と 3.3 秒（合計費用 0.0005 USD と 0.0015 USD）、DuckDB エンジンが 2.2 秒と 2.3 秒（0.000614 USD と 0.001916 USD）でした。
 - **ほかの読み手。** Athena エンジンがアクセスポイントに書いたテーブルを、DuckDB の `iceberg` 拡張で読む構成は実行していません。DuckDB の `iceberg` 拡張は、Athena の DuckDB エンジンとは別の実装です。<!-- spoke-checked: aws-service (iceberg_scan を 15 の兄弟リポジトリで検索して該当なし。対象は DuckDB の拡張で、AWS のサービスではない) -->
 - **復旧。** ボリューム単位の復元で、Iceberg のテーブルに修復が必要になることがあります。[復旧のセマンティクス](recovery-semantics.md)を参照してください。
 
@@ -75,7 +75,7 @@ DuckDB がアクセスポイント上のテーブルへ到達する経路です�
 - **ワークグループの上限。** `athena-execution-properties` の分類で `min-dpu-count` と `max-dpu-count` を設定します。`max-dpu-count` は 1 クエリの計算量の上限で、最小値は最低料金ではありません。`EnforceWorkGroupConfiguration` を `true` にすると、クライアント側の上書きが無視されます。
 - **バイト数の打ち切りなし。** DuckDB のワークグループは `BytesScannedCutoffPerQuery` を受け付けますが、強制しません。DPU の上限と CloudWatch アラームを使います。
 - **クォータ。** オンデマンドの DPU クォータはアカウントとリージョンごとで、DuckDB のクエリと Spark 3.5 のセッションで共有します。東京の既定は 60 DPU です（バージニア北部、オレゴン、アイルランドは 120）。エンジンバージョン 3 のクエリは数えません（[クォータ](https://docs.aws.amazon.com/athena/latest/ug/duckdb-quotas.html)）。キューのタイムアウトは 30 分、1 クエリの実行時間は 60 分で、どちらもプレビュー中は変更できません。
-- **使用量の読み方。** `GetQueryExecution` の `Statistics` に `DpuConsumedInMillis`（DPU ミリ秒）と `DpuCount`（同時に動いた DPU のピーク。合計ではない）があります。どちらもクエリの完了後、数分間は返りません。プレビュー中は、同じクエリでも値が変わることがあります。このリポジトリの証跡の実行では DPU の値が返らなかったため、DuckDB エンジンの費用は測っていません。
+- **使用量の読み方。** `GetQueryExecution` の `Statistics` に `DpuConsumedInMillis`（DPU ミリ秒）と `DpuCount`（同時に動いた DPU のピーク。合計ではない）があります。どちらもクエリの完了後、数分間は返りません。プレビュー中は、同じクエリでも値が変わることがあります。2026-12-24 の実行では DPU の値が返りませんでした。2026-12-25 は完了の数分後に値を読み、同じテーブルへの同じクエリが、ある実行では 1 DPU、別の実行では 8 DPU を使いました（「ファイルのレイアウトが DuckDB エンジンの請求額を決める」を参照）。エンジンバージョン 3 は、どちらのフィールドも返しませんでした。
 - **Lambda。** 費用は GB 秒とリクエストです。条件は[エンジン選択ガイド](engine-selection-guide.md#コスト比較サマリ)にあります。
 
 ## 監視と対応手順
@@ -118,6 +118,7 @@ DuckDB がアクセスポイント上のテーブルへ到達する経路です�
 ## 実測したこと、文書にあること、測っていないこと
 
 実測したこと（144 KB の Parquet ファイル 1 つ、使い捨てボリュームと Internet-origin のアクセスポイント、`ap-northeast-1`、2026-12-24 の単発の実行）: ローカルの DuckDB 2.0.1 による読み取り、`glob`、書き込み。Athena の DuckDB エンジンの `SELECT`、CTAS、`INSERT`、`COPY`、Iceberg v2 の `CREATE`、`INSERT`、`UPDATE`、`DELETE`（結果をエンジンバージョン 3 が読めた）。Athena 拡張。DuckDB 2.0.1 の Lambda。証跡: [athena-duckdb](../../verification-pack/athena-duckdb/evidence/2026-12-24/evidence-record.yaml)、[duckdb-local](../../verification-pack/duckdb-local/evidence/2026-12-24/evidence-record.yaml)。
+2026-12-25 に実測したこと（使い捨てボリュームと Internet-origin のアクセスポイント、`ap-northeast-1`、1 回の実行）: 基本の 300,000 行の Iceberg v2 テーブルを、4 セッションからの小さな `INSERT` 300 回と `DELETE` 40 回で断片化し、`OPTIMIZE` と `VACUUM` の前後に、エンジンバージョン 3 と DuckDB エンジンで照会しました。DPU の値と、10 個・30 個の同時クエリも測りました。証跡: [athena-duckdb-compaction](../../verification-pack/athena-duckdb-compaction/evidence/2026-12-25/evidence-record.yaml)。
 
 AWS または Iceberg 仕様の文書にあり、ここでは測っていないこと: DPU のサイズとクォータ、サポートしない機能の一覧、Lake Formation の挙動、Iceberg v3 の記述（Athena SQL のガイダンスと DuckDB エンジンの発表で食い違っています）。
 
@@ -125,8 +126,9 @@ AWS または Iceberg 仕様の文書にあり、ここでは測っていない�
 
 | 項目 | 理由 |
 |---|---|
-| 144 KB を超えるファイル、同時実行、本番規模の費用 | 時間と予算 |
-| DuckDB エンジンの DPU の値 | 時間（実行で API が返さなかった。AWS が記載する遅延の後に読み直していない） |
+| 1.8 MB を超えるテーブル、31 個以上の同時クエリ、本番規模の費用 | 時間と予算 |
+| データファイルが数千個、または delete ファイルが数万個あるテーブル | 時間（1 文が 1 コミット） |
+| DuckDB エンジンが書いた delete ファイルと、そのコンパクション | 時間 |
 | スキャンが NFS/SMB クライアントに与える影響 | 時間と予算 |
 | DuckDB エンジンでの VPC-origin のアクセスポイント、VPC に接続した Lambda | 時間と予算 |
 | アクセスポイントのロケーションでの Glue のテーブルオプティマイザー | 時間と予算 |
