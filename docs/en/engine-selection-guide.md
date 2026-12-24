@@ -12,6 +12,7 @@
 |---|---|---|---|---|---|
 | "Cheapest way to query NAS data" | DuckDB Lambda | Zero-copy | None (IAM only) | Discovery / profiling | ~$0.01 |
 | "Serverless SQL, no infrastructure" | Athena | Zero-copy | Glue + Lake Formation | Discovery → curated dataset | ~$0.05 |
+| "Serverless SQL in the DuckDB dialect" (Preview) | Athena DuckDB engine | Zero-copy | Glue (Lake Formation-managed locations are not readable in the Preview) | Discovery → curated dataset | Billed per DPU-hour; not estimated here ([measured run](../../integrations/duckdb/README.md#duckdb-on-aws-after-reinvent-2026)) |
 | "Need Spark ETL with write-back" | EMR Serverless | Zero-copy (read) + write to FSx for ONTAP | IAM | Curated Parquet / Iceberg creation | ~$0.50 |
 | "Need DWH JOINs + enterprise governance" | Redshift Spectrum + Lake Formation | Zero-copy | Lake Formation (column/row/tag) | Governed analytics | ~$1.50 |
 | "Need AI on NAS data (summarize, RAG, sentiment)" | Snowflake External Table + Cortex | Zero-copy | Snowflake RBAC + Tags | AI-ready (Cortex AI immediate) | ~$5 |
@@ -117,6 +118,7 @@ No vendor lock-in. Data ownership retained. Each platform applies its own govern
 |---|---|---|---|
 | DuckDB Lambda | $0 | ~$0.00001 | Ad-hoc exploration, profiling |
 | Athena | $0 | $5/TB scanned | Serverless SQL, infrequent queries |
+| Athena DuckDB engine (Preview) | $0 | 0.35 USD per DPU-hour in Tokyo (price list, 2026-12-24), billed per millisecond | Serverless SQL where the DuckDB dialect is wanted; Delta Lake, Hudi, ORC and Lake Formation-managed locations stay on engine version 3 |
 | EMR Serverless | $0 | ~$0.05/job (small) | ETL, Spark workloads |
 | Redshift Spectrum | Cluster cost | $5/TB scanned | Enterprise DWH with governance |
 | Snowflake | Credit-based | ~$2/credit | Multi-cloud, AI/Cortex |

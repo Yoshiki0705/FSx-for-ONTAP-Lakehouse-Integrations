@@ -97,6 +97,26 @@ WHERE file_type = 'image/jpeg' AND processed = false;
 
 証跡: [`verification-pack/duckdb-local/evidence/2026-12-24/evidence-record.yaml`](../../../../verification-pack/duckdb-local/evidence/2026-12-24/evidence-record.yaml)
 
+## re:Invent 2026 以降の AWS 上の DuckDB
+2026-12-01 の発表です（[DuckDB ブログ](https://duckdb.org/2026/12/01/duckdb-scales.html)、[AWS の記事](https://dev.to/aws/duckdb-meet-amazon-athena-2lj4)）。Amazon Athena powered by DuckDB と、DuckDB 向けの Athena 拡張・Redshift 拡張はプレビューで、一般提供は 2027 年の予定です。Amazon EMR と Amazon Redshift のネイティブな DuckDB は、近日提供と発表されています。
+
+2026-12-24 に `ap-northeast-1` で 1 回実行した結果です（144 KB の Parquet 1 ファイル、使い捨てのボリュームと Internet-origin のアクセスポイント、DuckDB 2.0.1）。詳細は[証跡](../../../../verification-pack/athena-duckdb/evidence/2026-12-24/evidence-record.yaml)にあります。
+
+| 経路 | FSx for ONTAP の S3 Access Points に対して実行したもの | 結果 |
+|---|---|---|
+| DuckDB 2.0.1、`httpfs`、ローカル | `read_parquet`、`glob`、`COPY ... TO` | 通常の S3 バケットと同じ行 |
+| Athena の DuckDB エンジン | Glue テーブルへの `SELECT`、`CREATE TABLE AS`、`INSERT INTO`、`COPY ... TO`、Iceberg の `CREATE`/`INSERT`/`UPDATE`/`DELETE` | 成功。書いたデータを Athena エンジンバージョン 3 が読めた |
+| DuckDB 2.0.1 + Athena 拡張 | DuckDB ワークグループへの `ATTACH`、`SELECT`、`ATHENA_QUERY()`、`INSERT INTO` | 成功 |
+
+経路の選び方です。
+
+| 目的 | 使うもの | 制約 |
+|---|---|---|
+| インフラなし、クエリ単位の課金、アクセスポイント上の Glue テーブル | Athena の DuckDB エンジン | プレビュー。スキャン量 1 TB あたり 5 USD ではなく DPU 時間で課金（2026-12-24 時点の東京の料金表: 0.35 USD）。Delta Lake、Hudi、ORC、パーティションプロジェクション、Lake Formation 管理のロケーションは読めない（AWS ドキュメント） |
+| ノートブックやノート PC から DuckDB SQL を使い、処理は Athena で行う | DuckDB + Athena 拡張 | DuckDB ワークグループが必要。Athena のテーブルとローカルのファイルを直接 JOIN すると、表全体を先に読む |
+| データの読み取り先で動く関数 | Lambda 上の DuckDB（この統合） | このディレクトリのレイヤーは DuckDB 1.1.3 のまま。Python 3.12 の arm64 向け DuckDB 2.0.1 の wheel は PyPI にあるが、Lambda では実行していない |
+
+今回は実行していないもの: DuckDB Scales（Athena のみ、プレビュー）、Redshift 拡張、DuckDB エンジンでの VPC-origin アクセスポイント。
 ## クイックスタート
 
 ```bash

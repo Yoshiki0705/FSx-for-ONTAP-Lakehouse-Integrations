@@ -1,0 +1,113 @@
+# Verification Evidence Record
+# Amazon Athena powered by DuckDB (Preview) and DuckDB 2.0.1 on FSx for ONTAP S3 Access Points
+# One run on a disposable volume and access point; existing resources were left untouched.
+test_id: "ATHENA-DUCKDB-001"
+date_tested: "2026-12-24"   # JST
+tester: ""  # role: Storage/Analytics verification (public-output: no personal name)
+# Infrastructure (resource IDs masked per this pack's convention)
+region: "ap-northeast-1"
+file_system_id: "fs-0EXAMPLE1111aaaaa"   # existing Single-AZ file system, reused
+file_system_deployment_type: "SINGLE_AZ_1"
+file_system_throughput_capacity_mbps: 128
+ontap_version: "not retrieved in this run"
+svm_id: "svm-0EXAMPLE5555eeeee"               # existing SVM, reused
+svm_ad_joined: "not retrieved in this run"
+svm_security_style: "not retrieved"           # the Amazon FSx API returns no root security style for the SVM
+volume_id: "fsvol-0EXAMPLE6666fffff"          # DISPOSABLE volume, created and deleted this run
+volume_security_style: "UNIX"                 # set on create-volume
+ap_name: "dd26-tmp-ap"                        # DISPOSABLE access point, created and deleted this run
+ap_network_origin: "INTERNET"
+ap_file_system_user_type: "UNIX"
+ap_file_system_user_name: "root"
+# Test dataset (generated this run)
+dataset_format: "Parquet"
+dataset_compression: "Snappy"
+file_count: 1
+total_dataset_size_bytes: 144340
+row_count: 10000
+event_time_precision: "microsecond"
+dataset_sha256: "860ee43374607e1f393e2febc61981797051088d9248007a286b7ffcff6691ad"
+# Services and versions
+services:
+  - name: "Amazon Athena powered by DuckDB (Preview)"
+    engine_version_reported: "DuckDB"            # EffectiveEngineVersion from GetQueryExecution
+    workgroup: "created for this run, engine DuckDB, results managed by Athena"
+  - name: "Amazon Athena engine version 3"
+    role: "control (same Glue table, same Access Point)"
+  - name: "DuckDB (local, Python 3.12, macOS arm64)"
+    version: "2.0.1"
+    extensions: ["httpfs", "aws (credential_chain)", "athena (aws.amazon.com repository)"]
+aws_cli_version: "2.38.3"   # released before 2026-12-01; workgroup creation with the DuckDB engine worked
+catalog: "AWS Glue Data Catalog"
+reference_aggregation:   # computed from the generated rows, not from any engine
+  query: "region, count(*) and sum(amount) where flag is true"
+  result:
+    - { region: "ap-northeast-1", cnt: 1667, total_amount: 831666.0 }
+    - { region: "eu-west-1",      cnt: 1666, total_amount: 831334.0 }
+    - { region: "us-east-1",      cnt: 1667, total_amount: 832000.0 }
+functional_tests:
+  - test: "Local DuckDB 2.0.1, read_parquet over the Access Point alias (httpfs, credential_chain)"
+    result: "PASS"
+    details: "Aggregation equals the reference; the same query on an ordinary S3 bucket (control) returned the same rows"
+  - test: "Local DuckDB 2.0.1, glob() over the Access Point alias"
+    result: "PASS"
+    details: "1 file listed; control bucket also 1"
+  - test: "Local DuckDB 2.0.1, COPY ... TO Parquet on the Access Point alias, read back"
+    result: "PASS"
+    details: "3 rows read back; control bucket also 3"
+  - test: "Athena DuckDB engine, SELECT over a Glue external table whose LOCATION is the Access Point alias"
+    result: "PASS"
+    details: "Aggregation equals the reference and equals the engine version 3 result on the same table"
+  - test: "Athena DuckDB engine, CREATE TABLE AS (Hive, Parquet) with location on the Access Point alias"
+    result: "PASS"
+    details: "Written files listed on the Access Point; read back by the DuckDB engine and by engine version 3"
+  - test: "Athena DuckDB engine, INSERT INTO a Hive table on the Access Point alias"
+    result: "PASS"
+    details: "Row visible to engine version 3"
+  - test: "Athena DuckDB engine, COPY (SELECT ...) TO 's3://<alias>/...' (FORMAT parquet)"
+    result: "PASS"
+    details: "Object listed on the Access Point"
+  - test: "Athena DuckDB engine, Iceberg format-version 2 table with location on the Access Point alias: CREATE, INSERT, UPDATE, DELETE, SELECT"
+    result: "PASS"
+    details: "Final rows (1,'a') and (2,'bb'). Data, delete files and metadata JSON/Avro all listed on the Access Point. Engine version 3 read the same table and returned the same rows"
+  - test: "DuckDB Athena extension (local DuckDB 2.0.1): ATTACH workgroup, SELECT, ATHENA_QUERY joined with a local VALUES list, INSERT INTO an Access Point-backed Hive table"
+    result: "PASS"
+    details: "Counts equal the reference; the inserted row was read back through the extension"
+benchmark:
+  note: "One run each on a 144 KB file. Not a performance comparison; planning dominates at this size."
+  select_group_by:
+    engine_v3:   { engine_execution_ms: 769,  total_execution_ms: 892,  data_scanned_bytes: 6393 }
+    duckdb:      { engine_execution_ms: 1211, total_execution_ms: 1557, data_scanned_bytes: 6393 }
+  local_duckdb_2_0_1_group_by_ms: 664   # Access Point alias; the control bucket measured 1167 ms on its first (cold) call
+  dpu_consumed: "DpuConsumedInMillis was not returned in GetQueryExecution Statistics during this run"
+pricing_checked:
+  source: "AWS Price List API, AmazonAthena, ap-northeast-1, 2026-12-24"
+  query_execution_in_dpu_hours_usd: 0.35
+  note: "The usage type name does not mention DuckDB. The announcement material states DPU-hour billing for the DuckDB engine; the price list entry was not tied to the engine by this run."
+current_level: "Functional Verified"
+scope: "Athena DuckDB engine (Preview) and local DuckDB 2.0.1 against an internet-origin FSx for ONTAP S3 Access Point, small data, one run"
+out_of_scope:
+  - "Production scale, concurrency, and the 100 GB-and-larger cost claim"
+  - "DuckDB Scales (Athena only, Preview; the open-source release is planned for the first half of 2027)"
+  - "The Redshift extension for DuckDB (needs a Redshift Serverless namespace; not created)"
+  - "Lambda running DuckDB 2.0.1 (a manylinux_2_28 aarch64 wheel for Python 3.12 exists on PyPI; not deployed)"
+  - "VPC-origin access points, Lake Formation-managed locations, Delta Lake, Hudi, partition projection (documented as unsupported by the DuckDB engine; not tried)"
+  - "CloudTrail data events and negative tests"
+known_limitations:
+  - "An SVM with a native ONTAP object storage server cannot host an S3 access point; use another SVM"
+  - "Preview service; AWS documentation advises production workloads to stay on engine version 3 until general availability (planned for 2027)"
+  - "Query results of the DuckDB engine are managed by Athena (24 hours); results are not written back to the volume"
+  - "One statement per query; session statements such as SET, ATTACH, INSTALL are not supported inside the engine"
+  - "Cross-account catalogs are not supported in the Preview"
+teardown:
+  disposable_created: ["volume", "access point", "Athena workgroups (2)", "Glue database and 4 tables", "control S3 bucket"]
+  order: ["Glue database", "Athena workgroups (recursive)", "objects on the access point", "control bucket objects and bucket", "access point (AWS API)", "volume"]
+  verified:
+    glue_db: "GetDatabase -> EntityNotFoundException"
+    access_point_objects: "ListObjectsV2 returned 0 keys before the access point was deleted"
+    access_point: "describe -> access point does not exist"
+    volume: "describe -> volume does not exist"
+    existing_intact: "file system AVAILABLE; 8 access points; 35 volumes (same as before the run)"
+reviewer: ""
+review_date: ""
+review_notes: ""
