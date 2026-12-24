@@ -75,7 +75,7 @@ DuckDB がアクセスポイント上のテーブルへ到達する経路です�
 - **ワークグループの上限。** `min-dpu-count` と `max-dpu-count` は `athena-execution-properties` の分類で設定します。これは、Athena のページ「Monitor usage and control costs」が DuckDB のワークグループに挙げる名前です（2026-12-25 に確認）。CloudFormation の `EngineConfiguration` のページは、別の分類 `athena-query-engine-properties` をプロビジョンドキャパシティ（キャパシティ予約）用として挙げており、DuckDB のワークグループには当てはまりません。`max-dpu-count` は 1 クエリの計算量の上限で、最小値は最低料金ではありません。`EnforceWorkGroupConfiguration` を `true` にすると、クライアント側の上書きが無視されます。各値は 0.25〜124 で、0.25 の倍数で、16 を超えるときは 4 の倍数であり、`max-dpu-count` は `min-dpu-count` 以上でなければなりません。AWS の既定値は 0.25 と 124 です。`athena-workgroup.yaml` は、最初の 3 つの規則を満たす値の一覧から両方の値を選ばせます（一覧にない値は、何かを作る前に CloudFormation が拒否し、cfn-lint は E2900 として報告します）。最大値が最小値を下回る場合は、ワークグループの作成時に Athena が拒否し、スタックはロールバックします。計算サイズを 1 つも含まない範囲（サイズは 1 DPU、4 DPU とそれ以上で、たとえば 2〜3）は、2 つの検査を通り、クエリの開始時に失敗します。テンプレートの既定は 1 と 4 です。最大値が 8 未満なら 1 クエリは 1 ワーカーに収まるので、「ファイルのレイアウトが DuckDB エンジンの請求額を決める」の 8 DPU の実行（その実行は最大値 12）は避けられたはずですが、最大値 4 をそのテーブルに対して実行してはいません。
 - **バイト数の打ち切りなし。** DuckDB のワークグループは `BytesScannedCutoffPerQuery` を受け付けますが、強制しません。DPU の上限と CloudWatch アラームを使います。
 - **クォータ。** オンデマンドの DPU クォータはアカウントとリージョンごとで、DuckDB のクエリと Spark 3.5 のセッションで共有します。東京の既定は 60 DPU です（バージニア北部、オレゴン、アイルランドは 120）。エンジンバージョン 3 のクエリは数えません（[クォータ](https://docs.aws.amazon.com/athena/latest/ug/duckdb-quotas.html)）。キューのタイムアウトは 30 分、1 クエリの実行時間は 60 分で、どちらもプレビュー中は変更できません。
-- **使用量の読み方。** `GetQueryExecution` の `Statistics` に `DpuConsumedInMillis`（DPU ミリ秒）と `DpuCount`（同時に動いた DPU のピーク。合計ではない）があります。どちらもクエリの完了後、数分間は返りません。プレビュー中は、同じクエリでも値が変わることがあります。2026-12-24 の実行では DPU の値が返りませんでした。2026-12-25 は、Iceberg のクエリで `DpuConsumedInMillis` が完了の数分後に現れ、その時点で `DpuCount` とあわせて読み、同じテーブルへの同じクエリが、ある実行では 1 DPU、別の実行では 8 DPU を使いました（「ファイルのレイアウトが DuckDB エンジンの請求額を決める」を参照）。エンジンバージョン 3 は、どちらのフィールドも返しませんでした。その後の Parquet（Hive）テーブルでの実行では、完了の約 12 分後と約 29 分後にも、このフィールドはありませんでした（[証跡](../../verification-pack/duckdb-local/evidence/2026-12-25b/evidence-record.yaml)）。原因は切り分けていません。値がないときは、ワークグループの最大 DPU に `EngineExecutionTimeInMillis` を掛けた値を上限として見積もり、AWS Cost Explorer（使用タイプ `QueryExecutionInDPUHours`）の請求と照らします。
+- **使用量の読み方。** `GetQueryExecution` の `Statistics` に `DpuConsumedInMillis`（DPU ミリ秒）と `DpuCount`（同時に動いた DPU のピーク。合計ではない）があります。AWS は、どちらもクエリの完了後の数分間は返らないことがあると書いています。プレビュー中は、同じクエリでも値が変わることがあります。2026-12-24 の実行では DPU の値が返りませんでした。2026-12-25 は、Iceberg のクエリで `DpuConsumedInMillis` が完了の数分後に現れ、その時点で `DpuCount` とあわせて読み、同じテーブルへの同じクエリが、ある実行では 1 DPU、別の実行では 8 DPU を使いました（「ファイルのレイアウトが DuckDB エンジンの請求額を決める」を参照）。エンジンバージョン 3 は、どちらのフィールドも返しませんでした。その後の、カタログのテーブルを使わない 2 つのクエリ（定数の `SELECT` と、アクセスポイントへの直接の `read_parquet`）の実行では、完了の約 12 分後と約 29 分後にも、このフィールドはありませんでした（[証跡](../../verification-pack/duckdb-local/evidence/2026-12-25b/evidence-record.yaml)）。原因は切り分けていません。値がないときは、ワークグループの最大 DPU に `EngineExecutionTimeInMillis` を掛けた値を上限として見積もり、AWS Cost Explorer（使用タイプ `QueryExecutionInDPUHours`）の請求と照らします。
 - **Lambda。** 費用は GB 秒とリクエストです。条件は[エンジン選択ガイド](engine-selection-guide.md#コスト比較サマリ)にあります。
 
 ## 監視と対応手順
@@ -84,13 +84,13 @@ DuckDB がアクセスポイント上のテーブルへ到達する経路です�
 
 クエリが以前よりはるかに遅いときの手順です。
 
-1. `GetQueryExecution` を呼び、`DpuConsumedInMillis` と `DpuCount` を読む（なければ数分後にもう一度呼ぶ）。
+1. `GetQueryExecution` を呼び、`DpuConsumedInMillis` と `DpuCount` を読む（なければ数分後にもう一度呼ぶ。それでもなければ「使用量の読み方」の上限の見積もりを使う）。
 2. テーブルのレイアウトを確認する: データファイルと delete ファイルの数。データファイルは `$files` メタデータテーブルで数え、delete ファイルの数はスナップショットのサマリー（`$snapshots`）で読む（DuckDB エンジンでは未確認）。
 3. Iceberg のテーブルなら、エンジンバージョン 3 か Glue のテーブルオプティマイザーでコンパクションを実行し、クエリをもう一度実行する。
 4. DPU の使用が `max-dpu-count` に張り付いているなら、クォータの範囲で上げる。小さなテーブルで `DpuCount` が 1 を超えるなら、`max-dpu-count` を下げる（文書によれば、8 未満の上限ではクエリは 1 ワーカーに収まります）。キューが長いなら、Spark のセッションが DPU クォータを共有していないか確認する。
 5. ボリュームのスループットが問題なら、ファイルシステムのスループット使用率を確認し、エンジンの同時実行数を下げる。
 
-クエリあたりの費用は、クエリの数分後に `aws athena batch-get-query-execution --query-execution-ids <ids> --query 'QueryExecutions[].{id:QueryExecutionId,dpu_ms:Statistics.DpuConsumedInMillis,peak_dpu:Statistics.DpuCount}'` を呼び、`dpu_ms / 3,600,000 * 単価` で計算します。2026-12-25 の実行では 1 DPU 時あたり 0.35 USD（2026-12-24 の料金リストの項目で、再取得していません。お使いのリージョンは [Athena の料金ページ](https://aws.amazon.com/athena/pricing/)で確認してください）、最小課金は 100 ms でした。959 DPU ミリ秒は 0.000093 USD です。
+クエリあたりの費用は、クエリの数分後に（値が出ないこともあります。「使用量の読み方」を参照） `aws athena batch-get-query-execution --query-execution-ids <ids> --query 'QueryExecutions[].{id:QueryExecutionId,dpu_ms:Statistics.DpuConsumedInMillis,peak_dpu:Statistics.DpuCount}'` を呼び、`dpu_ms / 3,600,000 * 単価` で計算します。2026-12-25 の実行では 1 DPU 時あたり 0.35 USD（2026-12-24 の料金リストの項目で、再取得していません。お使いのリージョンは [Athena の料金ページ](https://aws.amazon.com/athena/pricing/)で確認してください）、最小課金は 100 ms でした。959 DPU ミリ秒は 0.000093 USD です。
 
 失敗のアラームへの対応: `QueryFailuresAlarm` では、`aws logs filter-log-events --log-group-name /aws/lambda/<prefix>-query-<env> --filter-pattern '"query_failed"'` で該当の行を読みます。ワークグループのアラーム `failed-queries` では、`aws athena list-query-executions --work-group <wg> --max-results 20` を実行し、新しい `FAILED` のクエリに `get-query-execution` を呼んで `Status.StateChangeReason` と `Status.AthenaError.ErrorCategory` を読みます（2 はユーザーエラーで、たとえば計算サイズに合わない DPU の範囲です）。
 
@@ -158,4 +158,4 @@ AWS または Iceberg 仕様の文書にあり、ここでは測っていない�
 
 - **ノートブック。** `notebooks/01_local_queries.py`、`02_pushdown_verification.py`、`03_write_back.py` は、キーを SQL 文として設定する代わりに `credential_chain` のシークレットを作ります。確認したのはシークレットの作成だけ（ローカルの SSO 認証情報、アクセスポイントなし）で、データに対してノートブックは実行していません。`02_pushdown_verification.py` は読み取りバイト数を記録しません。この要望の部分は実装していません（理由: 時間）。
 - **コードにないこと。** DuckDB の中で失敗したクエリは `statusCode` 500 として返り、Lambda のエラーとして数えられません。`QueryFailuresAlarm` が数えます（[監視と対応手順](#監視と対応手順)を参照）。`lock_configuration` の設定はハンドラーでは適用していません。
-- **Lambda の配置。** 既定は VPC の外（`DeployInVpc=false`）で、Internet-origin のアクセスポイントに合います。VPC に接続した関数（`DeployInVpc=true`。どの実行でもデプロイしていません）では、S3 ゲートウェイエンドポイントが Internet-origin のアクセスポイントへのアクセスを妨げることがあります（[ネットワーク](fsx-ontap-s3ap-networking.md)）。NAT ゲートウェイを使うか、VPC-origin のアクセスポイントと S3 インターフェイスエンドポイントを使います。拡張を同梱すれば、VPC に接続した関数は、拡張のダウンロードのための外向きのインターネット通信が不要になります。
+- **Lambda の配置。** [アイデンティティとネットワーク](#アイデンティティとネットワーク)を参照してください。
