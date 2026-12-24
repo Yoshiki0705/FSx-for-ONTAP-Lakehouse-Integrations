@@ -2,6 +2,8 @@
 
 🌐 **English** | [日本語](docs/ja/README.md)
 
+> **Next to read:** [DuckDB design and operations](../../docs/en/duckdb-design-and-operations.md) covers choosing a route, sizing against NFS/SMB clients, identity, table maintenance, cost controls and a runbook. This page records what was run.
+
 ## Overview
 
 Lightweight, in-process analytics on FSx for ONTAP data using DuckDB. No server required.
@@ -24,10 +26,10 @@ DuckDB is an in-process SQL OLAP database — think "SQLite for analytics." It r
 *DuckDB Web Shell — Try SQL queries in your browser at [shell.duckdb.org](https://shell.duckdb.org)*
 
 **Why DuckDB for FSx for ONTAP?**
-- Query Parquet/CSV/JSON on FSx for ONTAP S3 AP without provisioning any analytics infrastructure
-- Deploy in Lambda for serverless, pay-per-invocation analytics ($0 when idle)
-- No session policy issues (unlike Databricks/Snowflake) — uses direct IAM credentials
-- Sub-second queries on millions of rows
+- Query Parquet/CSV/JSON on FSx for ONTAP S3 Access Points without provisioning any analytics infrastructure
+- Deploy in Lambda for serverless, pay-per-invocation analytics (no charge for the function while idle)
+- Uses the caller's IAM credentials directly; the access point policy and the file system user decide access ([design and operations](../../docs/en/duckdb-design-and-operations.md#identity-and-network))
+- Measured on small data only: see [Status](#status)
 
 ![Why DuckDB](../../docs/images/duckdb-why-duckdb.png)
 *DuckDB design philosophy — simple, portable, fast ([duckdb.org/why_duckdb](https://duckdb.org/why_duckdb))*
@@ -41,24 +43,27 @@ Lambda (arm64, Python 3.12)          Local / EC2
             │                                    │
             └── httpfs extension                  └── httpfs extension
                     │                                    │
-                    └── S3 AP (VPC-scoped) ──→ FSx for ONTAP     └── S3 AP ──→ FSx for ONTAP
+                    └── S3 Access Points ──→ FSx for ONTAP    └── S3 Access Points ──→ FSx for ONTAP
 ```
+
+`template.yaml` attaches the function to a VPC. The Lambda run recorded below placed it outside a VPC and used an internet-origin access point.
 
 ## Key Features
 
 - **Zero infrastructure**: DuckDB runs in-process (no database server)
 - **Lambda deployment**: Serverless, pay-per-invocation, arm64 Graviton
-- **Parquet pushdown**: Predicate and projection pushdown for minimal data transfer
+- **Parquet pushdown**: DuckDB documents predicate and projection pushdown for Parquet. Bytes read through an access point were not measured here (`notebooks/02_pushdown_verification.py` exists; no result is recorded)
 - **Write-back**: COPY results to FSx for ONTAP as Parquet/CSV
-- **Sub-second queries**: Warm Lambda queries on a 10K-row Parquet file took 50-168 ms (1024 MB, 2026-12-24 run)
+- **Warm query time**: 50-168 ms on one 144 KB Parquet file in Lambda (1,024 MB, single runs, 2026-12-24)
 
-## Status: ✅ Functional Verified (2026-05-23)
+## Status
 
-Verified locally with DuckDB 1.4.4 + httpfs on FSx for ONTAP S3 AP (internet-origin).
-- Read: 10K rows in 628ms, 5M rows in 779ms
-- Aggregation: GROUP BY in 1.2s, Window function in 1.0s
-- Write-back: COPY TO Parquet in 304ms
-- Lambda deployment: verified with DuckDB 2.0.1 on 2026-12-24 (see [Lambda Verification](#lambda-verification-duckdb-201))
+| Run | Date | DuckDB | Where | Data | What ran |
+|---|---|---|---|---|---|
+| Local | 2026-05-23 | 1.4.4 + `httpfs` | macOS laptop over the internet, internet-origin access point, UNIX `root` | Parquet, 10,000 rows and 5,000,000 rows, 7 columns | Read, `GROUP BY`, window function, `COPY ... TO` |
+| Lambda and local | 2026-12-24 | 2.0.1 | See [Lambda verification](#lambda-verification-duckdb-201) | One 144,340-byte Parquet file | Read, aggregation, write-back, Athena routes |
+
+The 2026-05-23 times (single runs, file size and repetitions not recorded): `COUNT(*)` on 10,000 rows 628 ms, on 5,000,000 rows 779 ms; `GROUP BY` 1,233 ms; window function 1,007 ms; `COPY ... TO` Parquet 304 ms. A `COUNT(*)` on a Parquet file can be answered from file metadata, so the 5,000,000-row figure does not show scan speed. Evidence: [`duckdb-local/evidence/2026-05-23`](../../verification-pack/duckdb-local/evidence/2026-05-23/evidence-record.yaml). The 2026-12-24 run is the one on DuckDB 2.0.1; the earlier version number applies only to the first run.
 
 ## Lambda Verification (DuckDB 2.0.1)
 
@@ -78,18 +83,20 @@ Run on 2026-12-24 in ap-northeast-1: Lambda (python3.12, arm64, 1024 MB, **outsi
 
 **Layer.** `lambda/build_layer.sh` now defaults to DuckDB 2.0.1. Without Docker it downloads the prebuilt `manylinux_2_28_aarch64` cp312 wheel (22 MB) and unzips it into `python/`; this path was run. The Docker path was not run in this verification.
 
-**DuckDB 1.1.3 (previous default).** With the 1.1.3 aarch64 wheel as the layer, `INSTALL httpfs` returned HTTP 404 for `v1.1.3/linux_arm64_gcc4/httpfs.duckdb_extension.gz` in 2 of 2 invocations on 2026-12-24, so no query ran. DuckDB 2.0.1 is the tested version. <!-- spoke-checked: aws-service (the sibling repositories hold nothing on DuckDB httpfs; this concerns the DuckDB extension repository, not an AWS service) -->
+**DuckDB 1.1.3 (previous default).** With the 1.1.3 aarch64 wheel as the layer, `INSTALL httpfs` returned HTTP 404 for `v1.1.3/linux_arm64_gcc4/httpfs.duckdb_extension.gz` in 2 of 2 invocations on 2026-12-24, so no query ran. DuckDB 2.0.1 is the tested version. The layer in this directory defaults to 2.0.1. <!-- spoke-checked: aws-service (the sibling repositories hold nothing on DuckDB httpfs; this concerns the DuckDB extension repository, not an AWS service) -->
 
 **Not tested.**
 
 - Lambda attached to a VPC (with a NAT Gateway, or with a VPC-scoped access point). `template.yaml` still deploys into a VPC and was not deployed in this run.
 - Bundling the httpfs extension in the layer to avoid the runtime download.
+- Credential expiry in a cached connection (see [design and operations](../../docs/en/duckdb-design-and-operations.md#lambda-operation)).
 - Files larger than 144 KB, concurrency, and CloudTrail data events.
 - The Docker build path of `build_layer.sh`.
 
 Evidence: [`verification-pack/duckdb-local/evidence/2026-12-24/evidence-record.yaml`](../../verification-pack/duckdb-local/evidence/2026-12-24/evidence-record.yaml)
 
 ## DuckDB on AWS after re:Invent 2026
+
 Announced on 2026-12-01 ([DuckDB blog](https://duckdb.org/2026/12/01/duckdb-scales.html), [AWS post](https://dev.to/aws/duckdb-meet-amazon-athena-2lj4)). Amazon Athena powered by DuckDB and the Athena and Redshift extensions for DuckDB are in Preview; general availability is planned for 2027. Native DuckDB in Amazon EMR and Amazon Redshift is announced as coming soon.
 
 One run on 2026-12-24 in `ap-northeast-1` (one 144 KB Parquet file, a disposable volume and an internet-origin access point; DuckDB 2.0.1) gave these results ([evidence](../../verification-pack/athena-duckdb/evidence/2026-12-24/evidence-record.yaml)):
@@ -104,11 +111,11 @@ How to choose between the routes:
 
 | If you want | Use | Constraint |
 |---|---|---|
-| No infrastructure, pay per query, a Glue table over the access point | Athena DuckDB engine | Preview. Billed per DPU-hour (price list entry for Tokyo on 2026-12-24: 0.35 USD) instead of 5 USD per TB scanned. Delta Lake, Hudi, ORC, partition projection and Lake Formation-managed locations are not readable (AWS documentation) |
-| DuckDB SQL from a notebook or laptop, with the work done in Athena | DuckDB + Athena extension | Needs a DuckDB workgroup. A direct join of an Athena table with a local file reads the whole table first |
-| A function that runs where the data is read | DuckDB in Lambda (this integration) | The layer in this directory is still pinned to DuckDB 1.1.3. A DuckDB 2.0.1 wheel for Python 3.12 on arm64 exists on PyPI; it has not been run in Lambda here |
+| No infrastructure, pay per query, a Glue table over the access point | Athena DuckDB engine | Preview. Billed per DPU-millisecond (example rate 0.35 USD per DPU-hour on the [Athena pricing page](https://aws.amazon.com/athena/pricing/), 100 ms minimum; engine version 3 is billed by bytes scanned). The bill depends on table layout: see [cost and controls](../../docs/en/duckdb-design-and-operations.md#cost-and-controls). Delta Lake, Hudi, ORC, partition projection and Lake Formation-managed locations are not readable; `OPTIMIZE` and `VACUUM` are not supported ([AWS documentation](https://docs.aws.amazon.com/athena/latest/ug/duckdb-considerations-limitations.html)) |
+| DuckDB SQL from a notebook or laptop, with the work done in Athena | DuckDB + Athena extension | Needs a DuckDB workgroup, which is the Athena DuckDB engine above, so the same limits apply. A direct join of an Athena table with a local file reads the whole table first |
+| A function that runs where the data is read | DuckDB in Lambda (this integration) | The layer in this directory defaults to DuckDB 2.0.1, which ran in Lambda on 2026-12-24 ([Lambda verification](#lambda-verification-duckdb-201)). The extension is downloaded at run time and the function needs outbound internet access. Large or repeated scans share throughput with NFS/SMB clients: see [live volume or a copy](../../docs/en/duckdb-design-and-operations.md#live-volume-or-a-copy) |
 
-Not tried in this run: DuckDB Scales (available in Athena only, Preview), the Redshift extension, and VPC-origin access points with the DuckDB engine.
+Not tried in this run (reason: time and budget, except where noted): DuckDB Scales (Athena only, Preview; separate product), the Redshift extension (separate product), and VPC-origin access points with the DuckDB engine.
 
 ## Quick Start
 

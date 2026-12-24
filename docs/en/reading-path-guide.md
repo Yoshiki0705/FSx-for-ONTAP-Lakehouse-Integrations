@@ -246,6 +246,7 @@ graph TD
 | **Implementation** | [DataSync → S3 Guide](./datasync-to-s3-guide.md) | DataSync path details |
 | | [Kafka-ClickHouse-UC](./kafka-clickhouse-unity-catalog-connectivity.md) | Streaming + OLAP path |
 | | [Networking](./fsx-ontap-s3ap-networking.md) | VPC / AP / endpoints |
+| | [DuckDB Design and Operations](./duckdb-design-and-operations.md) | Choosing a DuckDB route, sizing, identity, table maintenance, cost controls, runbook |
 | | [Supported Regions](./supported-regions.md) | Region availability |
 | **Verification** | [Compatibility Matrix](./compatibility-matrix.md) | Platform/format compatibility |
 | | [Known Challenges by Layer](./known-challenges.md) | Every constraint, grouped by where it originates |
@@ -305,6 +306,7 @@ graph LR
 |---|---|---|
 | Analyze FSx for ONTAP data in Databricks | [UC Connection Guide](./fsx-ontap-to-databricks-unity-catalog-guide.md) | [DataSync Guide](./datasync-to-s3-guide.md) |
 | Analyze FSx for ONTAP data in Athena | [Compatibility Matrix](./compatibility-matrix.md) | [Networking](./fsx-ontap-s3ap-networking.md) |
+| Design and operate DuckDB (Athena DuckDB engine, extension, Lambda) on an access point | [DuckDB Design and Operations](./duckdb-design-and-operations.md) | [DuckDB integration README](../../integrations/duckdb/README.md) |
 | Analyze FSx for ONTAP data in Snowflake | [Compatibility Matrix](./compatibility-matrix.md) | [UC Connection Guide](./fsx-ontap-to-databricks-unity-catalog-guide.md) (Snowflake section) |
 | Ingest data in real-time | [Kafka-ClickHouse-UC](./kafka-clickhouse-unity-catalog-connectivity.md) | [Event-driven Architecture](./event-driven-architecture.md) |
 | Write rows into an S3 Tables Iceberg table with one API call | [S3 Tables PutRows](./s3-tables-putrows.md) | [Iceberg Metadata Catalog](./iceberg-metadata-catalog.md) |

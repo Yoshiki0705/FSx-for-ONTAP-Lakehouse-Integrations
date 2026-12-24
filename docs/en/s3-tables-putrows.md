@@ -6,6 +6,7 @@ Amazon S3 Tables added a `PutRows` API in November 2026. A producer sends rows i
 
 ## Summary
 
+- **Where the table lives.** PutRows writes into an S3 Tables table bucket. The Iceberg table is not stored on the FSx for ONTAP volume; only the source files are. Snapshots, FlexClone and SnapMirror on the volume do not cover the table.
 - **What it is.** `PutRows` appends rows to an S3 Tables table. Rows go in the request body as newline-delimited JSON or an Avro object container file. It does not update or delete rows.
 - **Region.** The User Guide lists Asia Pacific (Tokyo) and Asia Pacific (Osaka) among the supported Regions. A call in ap-northeast-1 succeeded.
 - **Measured.** One run read a 10,000-row Parquet file through an FSx for ONTAP S3 Access Point, wrote it with one PutRows request, and read it back with Amazon Athena and DuckDB 2.0.1. Count, sums and the group-by result equal a computation made directly from the source file.
@@ -19,8 +20,8 @@ The repository's [Iceberg Metadata Catalog](iceberg-metadata-catalog.md) writes 
 | Question | PyIceberg `append` | `PutRows` |
 |---|---|---|
 | What does the writer need? | An Iceberg catalog client, Arrow tables, and the Iceberg commit protocol in the producer | One S3 Tables API call with a JSON or Avro body |
-| Who commits to the table? | The producer, so concurrent writers can hit commit conflicts | S3 Tables, which merges rows from all producers |
-| File layout | The producer decides; small files rely on compaction | S3 Tables writes Parquet toward the table's target file size |
+| Who commits to the table? | The producer, so concurrent writers race on the catalog pointer. An append that loses the race is re-applied on the new version; a rewrite or delete is retried only if its files are still in the table ([Iceberg spec](https://iceberg.apache.org/spec/), "Commit Conflict Resolution and Retry") | S3 Tables, which merges rows from all producers |
+| File layout | The producer decides; small files rely on compaction | S3 Tables writes the Parquet files; the target file size is not quoted here |
 | Row updates and deletes | Supported through Iceberg engines | Not supported; use an Iceberg engine |
 | Deduplication of retries | Depends on the producer | None; delivery is at least once |
 

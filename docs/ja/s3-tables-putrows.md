@@ -6,6 +6,7 @@ Amazon S3 Tables には 2026 年 11 月に `PutRows` API が加わりました�
 
 ## 要約
 
+- **テーブルの置き場所。** PutRows は S3 Tables のテーブルバケットに書きます。Iceberg のテーブルは FSx for ONTAP のボリューム上にはなく、ボリューム上にあるのは元のファイルだけです。ボリュームの Snapshot、FlexClone、SnapMirror はテーブルを対象にしません。
 - **PutRows の位置づけ。** `PutRows` は S3 Tables のテーブルに行を追記します。行はリクエスト本文に、改行区切り JSON か Avro オブジェクトコンテナファイルで入れます。行の更新と削除はできません。
 - **リージョン。** User Guide の対応リージョンに Asia Pacific (Tokyo) と Asia Pacific (Osaka) があります。ap-northeast-1 での呼び出しは成功しました。
 - **測定。** 1 回の実行で、FSx for ONTAP の S3 Access Points 経由で 10,000 行の Parquet ファイルを読み、PutRows の 1 リクエストで書き、Amazon Athena と DuckDB 2.0.1 で読み戻しました。件数、合計、グループ集計は、元ファイルから直接計算した値と一致しました。
@@ -19,8 +20,8 @@ Amazon S3 Tables には 2026 年 11 月に `PutRows` API が加わりました�
 | 問い | PyIceberg の `append` | `PutRows` |
 |---|---|---|
 | 書き手に必要なもの | Iceberg カタログのクライアント、Arrow テーブル、プロデューサー側の Iceberg コミット処理 | JSON か Avro の本文を付けた S3 Tables API の 1 回の呼び出し |
-| テーブルにコミットする主体 | プロデューサー。並行する書き手はコミット競合に当たりうる | S3 Tables。全プロデューサーの行をまとめる |
-| ファイルの配置 | プロデューサーが決める。小さなファイルはコンパクションに頼る | S3 Tables が、テーブルの目標ファイルサイズに向けて Parquet を書く |
+| テーブルにコミットする主体 | プロデューサー。並行する書き手はカタログのポインタを競う。競合に負けた追記は新しいバージョンに再適用され、書き換えや削除は、対象のファイルがテーブルに残っている場合だけ再試行される（[Iceberg 仕様](https://iceberg.apache.org/spec/)「Commit Conflict Resolution and Retry」） | S3 Tables。全プロデューサーの行をまとめる |
+| ファイルの配置 | プロデューサーが決める。小さなファイルはコンパクションに頼る | S3 Tables が Parquet を書く。目標ファイルサイズはここでは引用していない |
 | 行の更新と削除 | Iceberg エンジンで可能 | 不可。Iceberg エンジンを使う |
 | リトライの重複排除 | プロデューサー次第 | なし。配信は at-least-once |
 

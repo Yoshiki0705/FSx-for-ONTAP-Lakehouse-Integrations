@@ -61,5 +61,6 @@ Playbook、互換性の主張は本リポジトリ。** Playbook は分析の結
 
 - [llms.txt](../../llms.txt) — 本リポジトリの機械可読な入口
 - [リーディングパスガイド](./reading-path-guide.md) — 本リポジトリ内の辿り方
+- [DuckDB の設計と運用](./duckdb-design-and-operations.md)、[S3 Tables PutRows](./s3-tables-putrows.md)、[Glue Data Catalog のリネージ](./glue-data-catalog-lineage.md) — 分析まわりの新しい 3 ページ
 - [クロスリポジトリ統合戦略](./cross-repo-integration-strategy.md) — 上記リポジトリ間の
   進行中の統合作業。実装の詳細レベル

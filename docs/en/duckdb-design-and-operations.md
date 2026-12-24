@@ -1,0 +1,128 @@
+# DuckDB on Amazon FSx for NetApp ONTAP S3 Access Points: design and operations
+
+🌐 **English** | [日本語](../ja/duckdb-design-and-operations.md)
+
+For a data engineer or platform architect who plans to run DuckDB SQL (the Athena DuckDB engine, the DuckDB Athena extension, or DuckDB in Lambda or on EC2) against data on Amazon FSx for NetApp ONTAP (FSx for ONTAP) through S3 Access Points, and who needs to decide where it runs, what it can disturb, what it costs and how to operate it. The runs behind this page used one 144 KB Parquet file on a disposable volume (see [Measured, documented and not measured](#measured-documented-and-not-measured)). Read the numbers as functional results, not as capacity figures.
+
+Terms: "engine version 3" is the Athena SQL engine that is not DuckDB. "Preview" is the status AWS documents for Amazon Athena powered by DuckDB (general availability announced for 2027). AWS documentation was read on 2026-12-25.
+
+## Which route to choose
+
+| Route | Choose it when | Do not choose it when |
+|---|---|---|
+| Athena DuckDB engine (Preview) | You want serverless SQL over a Glue table whose location is an access point alias, with no code to deploy | The table is Delta Lake, Hudi or ORC, uses partition projection, or has a location registered with Lake Formation. The tables need `OPTIMIZE`, `VACUUM` or `MERGE INTO`. The workload is production (AWS advises staying on engine version 3 until general availability) |
+| DuckDB Athena extension | You work in a notebook or on a laptop and want DuckDB SQL while Athena does the heavy work | You need the controls Lake Formation provides (see [Security posture](#security-posture)) |
+| DuckDB in Lambda or on EC2 | You need a small function next to the data, custom code, or `COPY ... TO` write-back without a Glue table | The scan is large or repeated (see [Live volume or a copy](#live-volume-or-a-copy)), or the work needs more than one machine |
+
+Related pages: [engine selection guide](engine-selection-guide.md), [integration README](../../integrations/duckdb/README.md).
+
+## Live volume or a copy
+
+An access point reads the same volume that NFS and SMB clients use. AWS states that the throughput and requests per second you can drive to the file system through the S3 API depend on the file system's provisioned throughput ([AWS documentation](https://docs.aws.amazon.com/fsx/latest/ONTAPGuide/accessing-data-via-s3-access-points.html), read 2026-12-25). Analytics scans therefore share one throughput pool with production clients.
+
+| Situation | Choose | Reason |
+|---|---|---|
+| Ad hoc, small scans, measured headroom, data changes rarely | The live volume | No copy, current data |
+| Large or repeated scans, or NFS/SMB writers are active | A copy on a separate volume or file system with its own access point, made with DataSync, FlexClone or SnapMirror | Isolates throughput and gives a stable view |
+| Multi-file table commits written over NFS/SMB | A copy taken after the commit | A read during a write can return incomplete data ([S3 access point design considerations](s3ap-design-considerations.md)) |
+
+Sizing steps before the first scan of a live volume:
+
+1. Estimate bytes scanned per query times queries per hour, and divide by 3,600 for MB/s.
+2. Compare with the throughput capacity minus the peak NFS/SMB traffic. Read both from the file system's Amazon CloudWatch metrics ([monitoring documentation](https://docs.aws.amazon.com/fsx/latest/ONTAPGuide/monitoring-cloudwatch.html)).
+3. Cap the engine: DuckDB `SET threads`, Lambda reserved concurrency, the Athena workgroup DPU range.
+4. Run the first scan outside peak hours and watch the production clients' latency.
+
+Two more points for live volumes. `read_parquet('s3://<alias>/dir/*.parquet')` and `glob()` list the directory first, so each query enumerates that directory on the production volume. List a specific prefix, never the root, and keep files large and directories bounded; the file count at which listing becomes slow on FSx for ONTAP was not measured here. `COPY ... TO` writes the final key directly. If NFS or SMB clients read the same directory, write to a staging prefix and rename on the NFS side, or give the output a directory that production clients never read. What an NFS reader sees during an S3 PUT was not tested.
+
+Provisioned throughput capacity is billed whether queries run or not. If analytics pushes the file system toward its limit, the price of the extra MBps belongs to the query cost.
+
+Open: whether a SnapMirror destination volume or a FlexClone volume can have an access point attached. Check the [access point restrictions](https://docs.aws.amazon.com/fsx/latest/ONTAPGuide/access-point-for-fsxn-restrictions-limitations-naming-rules.html) before designing around either. Not measured (reason: time and budget): the effect of a DuckDB scan on NFS client latency. All runs used an otherwise idle file system.
+
+## Identity and network
+
+- **File system identity.** Each access point has an IAM access point policy and one UNIX or Windows file system user. After IAM allows a request, that user's permissions on the volume decide file access for every request ([AWS documentation](https://docs.aws.amazon.com/fsx/latest/ONTAPGuide/s3-ap-manage-access-fsxn.html)). Match the identity type to the volume's security style and give it the narrowest permissions the access point needs. The runs in this repository used UNIX `root` on a disposable volume, which is not a production choice.
+- **Network origin.** An internet-origin access point accepts requests from the internet if IAM allows them. A VPC-origin access point accepts only requests from its VPC. Athena needs an internet-origin access point; every DuckDB-engine measurement here used one. VPC-origin access points with the engine were not tried. Details: [compatibility matrix](compatibility-matrix.md).
+- **Lambda placement.** The Lambda run in this repository placed the function outside a VPC. `template.yaml` still attaches the function to a VPC and was not deployed in that run. For a VPC-attached function, an S3 gateway endpoint can block access to internet-origin access points ([networking](fsx-ontap-s3ap-networking.md)); use a NAT gateway, or a VPC-scoped access point with an S3 interface endpoint. A VPC-attached function also needs outbound internet access for the extension download (see [Lambda operation](#lambda-operation)).
+
+## Table formats and maintenance
+
+- **Iceberg format version.** Athena creates Iceberg v2 tables. It does not read or write v3 tables, and the upgrade to v3 is one-way, so an upgraded table is no longer queryable from Athena ([AWS Prescriptive Guidance](https://docs.aws.amazon.com/prescriptive-guidance/latest/apache-iceberg-on-aws/working-with-iceberg-tables-by-using-athena-sql-queries.html), read 2026-12-25). Keep tables on v2 while engine version 3 reads or maintains them. This repository tested v2 only.
+- **Deletes accumulate.** `UPDATE` and `DELETE` on Athena write position-delete files (merge-on-read), and each later query must apply them.
+- **Maintenance runs elsewhere.** The DuckDB engine does not support `OPTIMIZE`, `VACUUM`, snapshot expiry, orphan-file removal or compaction ([AWS documentation](https://docs.aws.amazon.com/athena/latest/ug/duckdb-considerations-limitations.html)). Run `OPTIMIZE ... REWRITE DATA USING BIN_PACK` and `VACUUM` on engine version 3, or enable the Glue Data Catalog table optimizers (compaction, snapshot retention, orphan file deletion; [AWS Glue documentation](https://docs.aws.amazon.com/glue/latest/dg/table-optimizers.html)). Engine version 3 `OPTIMIZE` and `VACUUM` ran on an access point table ([evidence](../../verification-pack/athena-iceberg/evidence/2026-08-06/evidence-record.yaml)); the Glue table optimizers were not run against an access point location.
+- **Layout drives the DuckDB-engine bill.** A published measurement ([source](https://nttdocomo-developers.jp/entry/2026/12/24/090000_14), read 2026-12-25; not reproduced here) reports, for an Iceberg v2 table of about 1,500 data files and 52,000 position-delete files in Tokyo, about 100 s per query on 12 DPU for the DuckDB engine before `OPTIMIZE ... BIN_PACK` and about 1.8 s after. Engine version 3 took 4 to 41 s before and 2 to 3 s after. No such measurement exists for an FSx for ONTAP access point; a reproduction is planned and is not claimed here.
+- **Other readers.** The DuckDB `iceberg` extension reading a table the Athena engine wrote on an access point was not run. <!-- spoke-checked: aws-service (a search of the 15 sibling repositories for iceberg_scan found nothing; this concerns a DuckDB extension, not an AWS service) -->
+- **Recovery.** A volume-level restore can leave an Iceberg table needing repair; see [recovery semantics](recovery-semantics.md).
+
+## Cost and controls
+
+- **Cost model.** DuckDB-engine cost = DPUs used x run seconds x 0.35 / 3,600 (USD; 0.35 is the example rate on the [Athena pricing page](https://aws.amazon.com/athena/pricing/), read 2026-12-25), billed per millisecond with a 100 ms minimum. Athena picks one compute size per query. The sizes include 1 DPU and 4 DPUs, and the largest in Tokyo is 60 DPUs ([AWS documentation](https://docs.aws.amazon.com/athena/latest/ug/duckdb-usage-and-costs.html)). Engine version 3 is billed by bytes scanned. S3 requests, Glue Data Catalog requests and CloudWatch are billed separately.
+- **Workgroup limits.** Set `min-dpu-count` and `max-dpu-count` in the `athena-execution-properties` classification. `max-dpu-count` caps the compute of one query, and the minimum is not a minimum charge. Set `EnforceWorkGroupConfiguration` to `true` so that client overrides are ignored.
+- **No byte cutoff.** `BytesScannedCutoffPerQuery` is accepted but not enforced on a DuckDB workgroup. Use DPU limits and CloudWatch alarms.
+- **Quota.** The on-demand DPU quota is per account and Region and is shared by DuckDB queries and Spark 3.5 sessions: 60 DPUs by default in Tokyo (120 in N. Virginia, Oregon and Ireland). Engine version 3 queries do not count ([quotas](https://docs.aws.amazon.com/athena/latest/ug/duckdb-quotas.html)). The queue timeout is 30 minutes and the run time per query is 60 minutes; neither can be changed during the Preview.
+- **Reading usage.** `GetQueryExecution` returns `DpuConsumedInMillis` (DPU-milliseconds) and `DpuCount` (peak concurrent DPUs, not a total) in `Statistics`. Both are omitted for a couple of minutes after a query completes, and during the Preview they can differ between runs of the same query. The runs behind this repository's evidence returned no DPU values, so no DuckDB-engine cost was measured here.
+- **Lambda.** Cost is GB-seconds plus requests; conditions are in the [engine selection guide](engine-selection-guide.md#cost-comparison-summary).
+
+## Monitoring and runbook
+
+New DuckDB workgroups publish query metrics to CloudWatch by default. `ProcessedBytes` is always 0 for DuckDB queries; use `DataScannedInBytes`. Create alarms on DPU usage and on the query count of the workgroup. For Lambda, alarm on `Errors`, `Throttles` and `Duration` against the function timeout. `template.yaml` defines no alarms (see [Items that need template or code changes](#items-that-need-template-or-code-changes)).
+
+When a query takes far longer than before:
+
+1. Call `GetQueryExecution` and read `DpuConsumedInMillis` and `DpuCount` (call again after a few minutes if absent).
+2. Check the table layout: the number of data files and delete files. `$files` lists data files only; delete files appear in the snapshot summary.
+3. For an Iceberg table, run compaction on engine version 3 or through the Glue table optimizers, then run the query again.
+4. If DPU use is at `max-dpu-count`, raise it within the quota. If the queue is long, check whether Spark sessions share the DPU quota.
+5. For a throughput problem on the volume, check the file system's throughput utilization and reduce the engine's concurrency.
+
+## Security posture
+
+- **Lake Formation.** The DuckDB engine does not support tables in locations registered with Lake Formation ([AWS documentation](https://docs.aws.amazon.com/athena/latest/ug/duckdb-permissions.html)). DuckDB in Lambda or on a laptop does not call Lake Formation. Column and row governance therefore does not apply on these routes; access is decided per object by IAM, the access point policy and the file system user.
+- **Reads by path.** The Athena DuckDB engine can read `s3://` paths directly with `read_parquet`. Glue and Lake Formation table permissions do not limit that; only the principal's S3 permissions do.
+- **Audit.** CloudTrail data events are off by default, are billed, and are absent from Event history ([AWS documentation](https://docs.aws.amazon.com/AmazonS3/latest/userguide/cloudtrail-logging-s3-info.html)). A measurement in the Cyber Resilience repository read operations through FSx for ONTAP S3 Access Points in CloudTrail data events and in the ONTAP file access audit log ([measurement results](https://github.com/Yoshiki0705/FSx-for-ONTAP-Cyber-Resilience-Patterns/blob/51fa483/docs/en/forensics-measurement-results.md)). Whether the Athena DuckDB engine's calls appear there, and under which identity, was not measured here (reason: time). Glue Data Catalog lineage records the alias string, which names neither the volume nor the reader ([lineage page](glue-data-catalog-lineage.md)).
+- **Credentials.** In your own DuckDB code, use the credential chain (`CREATE SECRET (TYPE s3, PROVIDER credential_chain)`) instead of SQL text that contains keys, because statement text can appear in error messages and logs. The Athena DuckDB engine does not allow DuckDB secrets; it uses the credentials of the principal that runs the query.
+- **Least privilege.** Grant read-only actions by default. Give write actions (`PutObject`, `DeleteObject`) only to a function that writes back.
+- **Cross-account.** Catalogs in other accounts are not supported on a DuckDB workgroup.
+
+## Lambda operation
+
+- **Memory and threads.** `handler.py` sets `threads` to 4 and `memory_limit` to 512 MB. Lambda's CPU share scales with memory. The 1,024 MB runs used at most 185 MB. Tune both together; no file larger than 144 KB was run.
+- **Extension download.** `INSTALL httpfs` downloads the extension at every cold start (1,172 to 1,256 ms of a 1,523 to 1,647 ms cold start on the access point), so the function needs outbound internet access. Pinning the DuckDB wheel (2.0.1) does not pin the extension. Bundling the extension in the layer would avoid the download and fix its version; that was not run.
+- **Credential expiry.** `handler.py` copies the role's temporary credentials into DuckDB settings once and caches the connection, while the credentials expire during the life of the execution environment. A `credential_chain` secret refreshes them (see the items below).
+- **Latency.** Warm queries on the access point took 50 to 168 ms against 16 to 53 ms on an ordinary S3 bucket (single runs, one 144 KB file). The cause was not isolated.
+
+## Preview risk and rollback
+
+- AWS advises keeping production workloads on engine version 3 until general availability.
+- New workgroups can default to the DuckDB engine during the Preview. State the engine in infrastructure as code: CloudFormation `AWS::Athena::WorkGroup` with `WorkGroupConfiguration.EngineVersion.SelectedEngineVersion` set to `DuckDB` for DuckDB workgroups, and to an explicit engine version 3 value for the others.
+- Rollback: change the workgroup's engine version back to engine version 3 and run the query again. The tables stay in the Glue Data Catalog and on the access point, so no data moves. Statements the DuckDB engine does not support (see [Table formats and maintenance](#table-formats-and-maintenance)) run on engine version 3 against the same tables.
+- The engine accepts one statement per query. Session statements such as `SET`, `ATTACH` and `INSTALL` are not supported inside it, and Athena manages query results for 24 hours.
+
+## Measured, documented and not measured
+
+Measured (single runs on one 144 KB Parquet file, a disposable volume and an internet-origin access point, `ap-northeast-1`, 2026-12-24): local DuckDB 2.0.1 read, `glob` and write; Athena DuckDB engine `SELECT`, CTAS, `INSERT`, `COPY`, and Iceberg v2 `CREATE`, `INSERT`, `UPDATE`, `DELETE` with engine version 3 reading the result; the Athena extension; Lambda with DuckDB 2.0.1. Evidence: [athena-duckdb](../../verification-pack/athena-duckdb/evidence/2026-12-24/evidence-record.yaml), [duckdb-local](../../verification-pack/duckdb-local/evidence/2026-12-24/evidence-record.yaml).
+
+Documented by AWS or the Iceberg specification, not measured here: DPU sizing and quotas, the unsupported-feature list, Lake Formation behavior, the Iceberg v3 limits.
+
+Not measured:
+
+| Item | Reason |
+|---|---|
+| Files larger than 144 KB, concurrency, production-scale cost | Time and budget |
+| DPU values of the DuckDB engine | The API returned none in the run (technical limit of the run) |
+| Effect of scans on NFS/SMB clients | Time and budget |
+| VPC-origin access points with the DuckDB engine; VPC-attached Lambda | Time and budget |
+| Glue table optimizers on an access point location | Time and budget |
+| CloudTrail data events for DuckDB-engine calls; Iceberg v3 | Time and budget |
+| DuckDB Scales; the Redshift extension | Out of scope (separate products) |
+
+## Items that need template or code changes
+
+The code in this repository does not implement the following settings yet. They are tracked separately; this page recommends them and does not say the code does them.
+
+- Credentials through a `credential_chain` secret instead of SQL-interpolated keys.
+- A read-only IAM policy and a narrower log resource in `template.yaml`.
+- An option to deploy the function outside a VPC.
+- Alarms for `Errors`, `Duration` and `Throttles`, and reserved concurrency.
+- A pinned or bundled `httpfs` extension.
+- An `AWS::Athena::WorkGroup` example with the engine pinned and DPU limits set.

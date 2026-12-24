@@ -10,14 +10,14 @@
 
 | Primary Question | Recommended Engine | Access Pattern | Governance | AI Readiness | PoC Cost (1 day) |
 |---|---|---|---|---|---|
-| "Cheapest way to query NAS data" | DuckDB Lambda | Zero-copy | None (IAM only) | Discovery / profiling | ~$0.01 |
+| "Cheapest way to query NAS data" | DuckDB Lambda | Zero-copy | IAM role, access point policy and file system user; no column or row control | Discovery / profiling | ~$0.01 |
 | "Serverless SQL, no infrastructure" | Athena | Zero-copy | Glue + Lake Formation | Discovery → curated dataset | ~$0.05 |
-| "Serverless SQL in the DuckDB dialect" (Preview) | Athena DuckDB engine | Zero-copy | Glue (Lake Formation-managed locations are not readable in the Preview) | Discovery → curated dataset | Billed per DPU-hour; not estimated here ([measured run](../../integrations/duckdb/README.md#duckdb-on-aws-after-reinvent-2026)) |
+| "Serverless SQL in the DuckDB dialect" (Preview) | Athena DuckDB engine | Zero-copy | Glue (Lake Formation-managed locations are not readable in the Preview) | Discovery → curated dataset | Billed per DPU-millisecond; see [estimating a DuckDB-engine query](#estimating-a-duckdb-engine-query) and the [measured run](../../integrations/duckdb/README.md#duckdb-on-aws-after-reinvent-2026) |
 | "Need Spark ETL with write-back" | EMR Serverless | Zero-copy (read) + write to FSx for ONTAP | IAM | Curated Parquet / Iceberg creation | ~$0.50 |
 | "Need DWH JOINs + enterprise governance" | Redshift Spectrum + Lake Formation | Zero-copy | Lake Formation (column/row/tag) | Governed analytics | ~$1.50 |
 | "Need AI on NAS data (summarize, RAG, sentiment)" | Snowflake External Table + Cortex | Zero-copy | Snowflake RBAC + Tags | AI-ready (Cortex AI immediate) | ~$5 |
 | "Already use Databricks, need full UC + ML" | DataSync → S3 → UC | With S3 sync | Unity Catalog (full) | Full ML/AI (Mosaic AI, Feature Store) | ~$10 |
-| "Can we use Delta/Iceberg on FSx for ONTAP?" | No — read from FSx for ONTAP, write to S3 | Read: zero-copy, Write: S3 | Depends on engine | Depends on engine | ~$0.50 |
+| "Can we write Iceberg or Delta on FSx for ONTAP?" | Iceberg: yes with Athena and the Glue Data Catalog (small tables measured). Delta Lake: no (HTTP 501). Hudi: not tested | Read: zero-copy. Write: depends on the writer ([table formats](#open-table-format-considerations)) | Depends on engine | Depends on engine | ~$0.50 |
 
 ---
 
@@ -53,7 +53,7 @@ FSx for ONTAP → S3 AP → EMR/Glue (transform) → S3 AP → FSx for ONTAP (cu
 ```
 
 - Raw → Bronze → Silver → Gold (Medallion)
-- Write-back works for Parquet/CSV (not Delta/Iceberg format)
+- Write-back works for Parquet/CSV. For Iceberg it depends on the writer; for Delta Lake it does not work ([table formats](#open-table-format-considerations))
 
 ### Pattern C: External Platform with S3 AP ARN (Snowflake)
 
@@ -91,10 +91,23 @@ FSx for ONTAP S3 Access Points do **not** support conditional writes (`If-None-M
 | Format | Read | Write |
 |---|---|---|
 | Delta Lake | Works | Returns HTTP 501 |
-| Apache Iceberg | Read of pre-existing tables expected to work | Fails (S3FileIO cannot handle AP alias for metadata) |
-| Apache Hudi | Expected to work | Expected to have similar write limitations |
+| Apache Iceberg, catalog = AWS Glue Data Catalog, writer = Athena engine version 3 or the Athena DuckDB engine (Preview) | Works (2026-08-06 and 2026-12-24; small tables) | Works. The commit is a pointer update in the catalog, not a conditional write on the access point ([Iceberg spec](https://iceberg.apache.org/spec/), "Metastore Tables"). Data, delete and metadata files were listed on the access point |
+| Apache Iceberg, writer = Spark on EMR Serverless with S3FileIO | Not tested | Fails (`NullPointerException` on the alias, 2026-08) |
+| Apache Hudi | Not tested | Not tested |
 
-**Recommended approach**: Read source data from FSx for ONTAP via S3 AP, write managed tables to native S3.
+**Recommended approach**: Choose the writer first. Athena with the Glue Data Catalog wrote Iceberg to an access point in the measured runs. Where the writer is not one of those, or the table is Delta Lake, read source data from FSx for ONTAP via S3 Access Points and write managed tables to native S3. Details and evidence are in the [compatibility matrix](compatibility-matrix.md).
+
+### Iceberg format version
+
+Athena creates Iceberg v2 tables ([AWS documentation](https://docs.aws.amazon.com/athena/latest/ug/querying-iceberg-creating-tables.html)). Iceberg v3 replaces position delete files with deletion vectors ([Iceberg spec](https://iceberg.apache.org/spec/)), and AWS documents Athena as unable to read or write v3 tables, and the upgrade from v2 to v3 as one-way ([AWS Prescriptive Guidance, read 2026-12-25](https://docs.aws.amazon.com/prescriptive-guidance/latest/apache-iceberg-on-aws/working-with-iceberg-tables-by-using-athena-sql-queries.html)). Engine version 3 is also the engine that runs `OPTIMIZE` and `VACUUM` for tables the DuckDB engine writes. Keep tables on format-version 2 while engine version 3 reads or maintains them. This repository tested v2 only. Not tested: v3 tables on an access point, the DuckDB engine on v3, and the DuckDB 2.0.1 `iceberg` extension on v3.
+
+### Names used in this repository
+
+- **Athena DuckDB engine**: the workgroup engine (Preview).
+- **DuckDB Athena extension**: a DuckDB extension that attaches such a workgroup from a notebook or laptop.
+- **DuckDB in Lambda**: the open-source library in your own function.
+
+For the Preview, the design and operation points are in [DuckDB design and operations](duckdb-design-and-operations.md).
 
 ### Multi-Platform Bridge via Iceberg
 
@@ -116,13 +129,21 @@ No vendor lock-in. Data ownership retained. Each platform applies its own govern
 
 | Engine | Monthly cost (idle) | Per-query cost | Best for |
 |---|---|---|---|
-| DuckDB Lambda | $0 | ~$0.00001 | Ad-hoc exploration, profiling |
+| DuckDB Lambda | $0 | ~$0.00001 (calculated; conditions below the table) | Ad-hoc exploration, profiling |
 | Athena | $0 | $5/TB scanned | Serverless SQL, infrequent queries |
-| Athena DuckDB engine (Preview) | $0 | 0.35 USD per DPU-hour in Tokyo (price list, 2026-12-24), billed per millisecond | Serverless SQL where the DuckDB dialect is wanted; Delta Lake, Hudi, ORC and Lake Formation-managed locations stay on engine version 3 |
+| Athena DuckDB engine (Preview) | $0 | 0.35 USD per DPU-hour (example rate on the [Athena pricing page](https://aws.amazon.com/athena/pricing/), read 2026-12-25), billed per millisecond with a 100 ms minimum | Serverless SQL where the DuckDB dialect is wanted; Delta Lake, Hudi, ORC and Lake Formation-managed locations stay on engine version 3 |
 | EMR Serverless | $0 | ~$0.05/job (small) | ETL, Spark workloads |
 | Redshift Spectrum | Cluster cost | $5/TB scanned | Enterprise DWH with governance |
 | Snowflake | Credit-based | ~$2/credit | Multi-cloud, AI/Cortex |
 | Databricks (via DataSync) | Cluster/Serverless | DBU-based | Full ML/AI platform |
+
+DuckDB Lambda per-query figure: Lambda GB-seconds at the arm64 price plus the request charge, for a 1,024 MB function running 0.05 to 1.7 s (the 2026-12-24 measurements on a 144 KB file). It excludes access point request charges and any NAT gateway. Calculated, not measured; the Lambda price was not looked up for this edit.
+
+Storage-side cost: provisioned throughput capacity of the file system is billed whether or not queries run. If analytics scans take throughput that NFS or SMB clients need, the extra MBps is part of the query cost. See [live volume or a copy](duckdb-design-and-operations.md#live-volume-or-a-copy).
+
+### Estimating a DuckDB-engine query
+
+Cost = DPUs used x run seconds x 0.35 / 3,600, with a 100 ms minimum ([Athena pricing](https://aws.amazon.com/athena/pricing/), read 2026-12-25). Athena picks the compute size inside the workgroup's DPU range, so table layout changes the bill. One published measurement on a TPC-DS SF10 Iceberg v2 table in Tokyo ([source](https://nttdocomo-developers.jp/entry/2026/12/24/090000_14), read 2026-12-25; not reproduced here) saw about 100 s on 12 DPU, about 0.116 USD per query, before compaction (1,498 data files, 51,875 delete files) and 1.5 to 1.9 s, about 0.00008 USD, after `OPTIMIZE ... REWRITE DATA USING BIN_PACK`. Engine version 3 on the same queries billed 0.00005 to 0.0004 USD by scanned bytes. This repository has not measured any of these numbers; its own runs returned no DPU values (see the [operations page](duckdb-design-and-operations.md#cost-and-controls)).
 
 For detailed cost modeling, see [Cost Estimation](../adoption-guide/cost-estimation.md).
 

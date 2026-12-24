@@ -18,6 +18,7 @@
 | Find out whether this is even the right repository | [Which repository answers your question](docs/en/repository-map.md) | 3 min |
 | Understand what this is for, without jargon | [Business Guide](docs/en/quickstart-business-guide.md) | 5 min |
 | Choose the right engine for your use case | [Engine Selection Guide](docs/en/engine-selection-guide.md) | 10 min |
+| Design and operate DuckDB (Athena DuckDB engine, extension, Lambda) on an access point | [DuckDB Design and Operations](docs/en/duckdb-design-and-operations.md) | 20 min |
 | Compare architecture options & trade-offs | [Architecture Comparison](docs/adoption-guide/architecture-comparison.md) | 15 min |
 | Understand S3 AP directory design & performance | [S3 AP Design Considerations](docs/en/s3ap-design-considerations.md) | 15 min |
 | See every known constraint, grouped by originating layer | [Known Challenges by Layer](docs/en/known-challenges.md) | 15 min |
@@ -39,7 +40,8 @@
 | [Glue ETL](integrations/glue/) | ✅ Verified | Crawler + Medallion | Read + write-back (Parquet) |
 | [EMR Spark](integrations/emr-spark/) | ✅ Verified | Spark SQL + Iceberg | Read + write-back, 10K rows in 16s |
 | [Redshift Spectrum](integrations/redshift-spectrum/) | ✅ Verified | External Schema + Lake Formation | 5M rows in 4.3s |
-| [DuckDB Lambda](integrations/duckdb/) | ✅ Verified | Serverless lightweight | 5M rows in 779ms, ~$0.00001/query |
+| [DuckDB Lambda](integrations/duckdb/) | ✅ Verified (small data) | Serverless lightweight | Lambda warm queries 50-168 ms on one 144 KB file (DuckDB 2.0.1, 1,024 MB, 2026-12-24); local `COUNT(*)` on 5M rows 779 ms (DuckDB 1.4.4, 2026-05-23). Conditions: [DuckDB README](integrations/duckdb/README.md#status) |
+| [Athena DuckDB engine (Preview)](integrations/duckdb/README.md#duckdb-on-aws-after-reinvent-2026) | ✅ Verified (small data) | Glue tables on an access point | Hive and Iceberg v2 read and write on one 144 KB file; no `OPTIMIZE`/`VACUUM` in this engine. [Design and operations](docs/en/duckdb-design-and-operations.md) |
 | [Snowflake](integrations/snowflake/) | ✅ Verified | External Stage (`AWS_ACCESS_POINT_ARN`) | SELECT + External Table |
 | [Delta Lake OSS](integrations/delta-lake-oss/) | ⚠️ Read only | delta-rs + Spark | Write returns 501 (conditional writes unsupported) |
 | [Databricks](integrations/databricks/) | ⚠️ Blocked | Unity Catalog + Delta Lake | Session policy does not recognize S3 AP ARN format |
@@ -83,7 +85,7 @@ Full architecture details: [docs/en/architecture.md](docs/en/architecture.md)
 
 | Constraint | Impact | Workaround |
 |---|---|---|
-| No conditional writes (If-None-Match) | Delta/Iceberg/Hudi cannot write directly | Read from FSx for ONTAP, write to S3 |
+| No conditional writes (If-None-Match) | Delta Lake cannot commit (HTTP 501). Iceberg commits through the Glue Data Catalog pointer and worked with Athena on small tables. Hudi not tested | Delta: read from FSx for ONTAP, write to S3. Iceberg: use Athena with the Glue Data Catalog; see the [Compatibility Matrix](docs/en/compatibility-matrix.md) |
 | Databricks session policy rejects S3 AP ARN | Unity Catalog external location blocked | DataSync → S3, or OpenSharing (under analysis) |
 | Same-region requirement | Analytics engine must co-locate with FSx for ONTAP | [Region Design Guide](docs/en/region-design-guide.md) |
 | ONTAP S3 object-store-server conflicts with S3 AP | Cannot coexist on same SVM | Use separate SVMs |
@@ -114,7 +116,7 @@ Full architecture details: [docs/en/architecture.md](docs/en/architecture.md)
 | [ONTAP-Edge-to-Cloud-AI](https://github.com/Yoshiki0705/ONTAP-Edge-to-Cloud-AI) | Edge (Raspberry Pi) → ONTAP → Kafka — feeds [Manufacturing Platform](integrations/manufacturing-data-platform/) |
 | [FSx-for-ONTAP-Adoption-Playbook](https://github.com/Yoshiki0705/FSx-for-ONTAP-Adoption-Playbook) | Adoption design notes organized by lifecycle and domain. Its Data Utilization hub covers the access-point constraints and dataset-versioning decisions that sit upstream of the integrations here |
 
-**Documentation index**: [Reading Path Guide](docs/en/reading-path-guide.md) · [Industry Solution Catalog (26 industries)](docs/en/industry-solution-catalog.md)
+**Documentation index**: [Reading Path Guide](docs/en/reading-path-guide.md) · [S3 Tables PutRows](docs/en/s3-tables-putrows.md) · [Glue Data Catalog lineage](docs/en/glue-data-catalog-lineage.md) · [Industry Solution Catalog (26 industries)](docs/en/industry-solution-catalog.md)
 
 **For AI agents and LLM tooling**: [llms.txt](llms.txt) — what this repository is, how to read its confidence markers, the entry points, and the eight assumptions that cost the most time when wrong.
 
