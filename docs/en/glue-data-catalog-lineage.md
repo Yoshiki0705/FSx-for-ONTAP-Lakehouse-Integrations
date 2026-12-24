@@ -9,9 +9,10 @@ Measured in `ap-northeast-1` on 2026-12-24 (see [Measurement conditions](#measur
 
 1. A Glue table whose `Location` is `s3://<access point alias>/data/` got lineage. `GetLineageNode` returned a dataset node for the S3 location (source identifier `s3://<alias>/data`), a job node `glue_manual.<database>.<table>`, and a dataset node for the table with its schema. A second table on a plain S3 location string returned the same three-node shape.
 2. `PostLineageEvent` accepted an OpenLineage event that names the alias as the input dataset (HTTP 200, no error). The event attached to the same S3 location node that `CreateTable` had created.
-3. Athena engine v3, Athena with the DuckDB engine and a Glue 6.1 job were not run. The step that creates the S3 buckets was blocked by a guard in the working environment, so there was no results location for Athena and no output location for the job. What this page says about those engines comes from the documentation only.
+3. A CTAS statement in Athena engine version 3 and one in the Athena DuckDB engine, each writing its result to the alias, produced tables with the same chain as a table created by Glue `CreateTable`. Neither engine added an edge from the source table to the CTAS result table: `DownstreamNodes` of the source table was empty, and the result's chain held only its own S3 location and its own `CreateTable` job node. A control with ordinary S3 bucket locations behaved the same way.
+4. A Glue 6.1 job (Spark OpenLineage events through an alias) was not run, for lack of time.
 
-The graph shows that a table was defined over an access point alias. It does not show that the data lives on an FSx for ONTAP volume: the node carries the alias string, not the file system, SVM or volume.
+The graph shows that a table was defined over an access point alias. It does not show that the data lives on an FSx for ONTAP volume: the node carries the alias string, not the file system, SVM or volume. Athena queries do not add table-to-table lineage; only the table-creation record (S3 location to table) appears.
 
 ## Who this is for
 
@@ -44,11 +45,14 @@ This section comes from the AWS documentation listed in [Sources](#sources), rea
 | Storage | One new FSx for ONTAP volume on an existing file system and SVM, and an internet-origin S3 Access Point with file system user UNIX `root` |
 | Data | One Snappy Parquet file, 10,000 rows, 7 columns, uploaded through the alias with `PutObject` |
 | Glue table | External table, Parquet SerDe, `Location = s3://<alias>/data/` |
-| Control | A second table with the same definition and `Location = s3://dd26g-ctrl-<epoch>/data/`, where that bucket was not created (see below) |
+| Control | A second table with the same definition and `Location = s3://dd26g-ctrl-<epoch>/data/` (a bucket-path string; `CreateTable` does not read the location) |
+| Athena CTAS | Source: Glue external table `src` (Parquet, `Location` = alias `/data/`). `ctas_v3`: CTAS in Athena engine version 3 with `external_location` on the alias. `ctas_duck`: CTAS in the Athena DuckDB engine with `type='HIVE'` and `location` on the alias |
+| Athena control | The same three steps on an ordinary S3 bucket (`ctrl_src`, `ctrl_ctas_v3`, `ctrl_ctas_duck`), with the results bucket as the control location |
+| Athena workgroup | CTAS with `external_location` was rejected by a workgroup that enforces its output location, so the v3 CTAS ran in a workgroup with `EnforceWorkGroupConfiguration=false` |
 | Client | boto3 1.45.8 (`get_lineage_node`, `post_lineage_event`). AWS CLI 2.38.3 did not have these operations |
 | Identifier forms | `GetLineageNode` accepts a table ARN, a node ID, or a source identifier |
 
-The control is weaker than planned. The control bucket could not be created, so the control table is a Glue metadata entry whose `Location` is only a string. `CreateTable` does not read the location, so the control still shows whether the lineage side depends on the location being an access point alias. It shows nothing about reading data from that bucket.
+The first control table (`Location` is a string) shows whether the lineage side depends on the location being an access point alias. It says nothing about reading data from that bucket. The Athena control uses a real bucket.
 
 ## Measured on FSx for ONTAP S3 Access Points
 
@@ -56,7 +60,7 @@ Node IDs are masked (`<node-s3>`, `<node-job-manual>`, `<node-job-event>`, `<nod
 
 ### CreateTable on an access point alias
 
-Lookups made one to two minutes after `CreateTable` returned `EntityNotFoundException` for the table ARN, `aws://glue/<account>/<db>/<table>`, `glue_manual.<db>.<table>`, `<db>.<table>`, and `s3://<alias>/data/`. A later lookup (in the same minute as the `PostLineageEvent` call below) resolved the table ARN. For the control table the ARN resolved on the third poll at a 30-second interval, so between 60 and 90 seconds after creation. The exact time for the access point table was not measured.
+Node lookup needed retries of roughly 15 to 90 seconds after creation, and returned `EntityNotFoundException` until the node existed. In the first table, lookups made one to two minutes after `CreateTable` returned `EntityNotFoundException` for the table ARN, `aws://glue/<account>/<db>/<table>`, `glue_manual.<db>.<table>`, `<db>.<table>`, and `s3://<alias>/data/`. A later lookup (in the same minute as the `PostLineageEvent` call below) resolved the table ARN. For the control table the ARN resolved on the third poll at a 30-second interval, so between 60 and 90 seconds after creation. The exact time for the access point table was not measured.
 
 `GetLineageNode` for the table ARN returned:
 
@@ -73,29 +77,37 @@ Lookups made one to two minutes after `CreateTable` returned `EntityNotFoundExce
 
 A `COMPLETE` run event with job `dd26g` / `ap_alias_probe`, input namespace `s3://<alias>` and name `data`, and output namespace `arn:aws:glue:ap-northeast-1:<account>` and name `table/<database>/<table>` returned HTTP 200 with no body. After the event, `<node-s3>` listed both job nodes as downstream and the table node listed both as upstream. The event used the namespace and name format that the documentation gives for S3 datasets, so it joined the node `CreateTable` had made and no second node appeared. The alias was not rejected or rewritten.
 
+### Athena CTAS with the result on the alias
+
+`GetLineageNode` on the table ARN of each of `src`, `ctas_v3`, `ctas_duck` and the three control tables returned the same chain:
+
+1. The table node: `DatasetLineageNode`, name `<db>/<table>`, forms `Dataset`, `DatasetLifecycleStateChange` = `CREATE`, and `DatasetSchema` with the columns.
+2. Upstream, a `JobLineageNode` `glue_manual.<db>.<table>`.
+3. Upstream of that, a `DatasetLineageNode` whose `SourceIdentifier` is `s3://<alias or bucket>/<prefix>` (no trailing slash).
+
+Tables created through Athena engine version 3 and through the DuckDB engine look exactly the same as tables created by Glue `CreateTable`. There is no edge from `src` to either CTAS result table, and `DownstreamNodes` of `src` is empty. The control bucket gave the same result. Only the table-creation record appears, with the alias as a plain string and no volume or SVM information.
+
 ### After deleting the tables
 
-I deleted both tables and called `GetLineageNode` on the table node again. It still resolved with the same upstream nodes, which matches the documented behavior that deleting a table keeps its lineage. Nodes created by a test run therefore stay in the account and Region. I found no operation that deletes them.
+I deleted the first two tables and called `GetLineageNode` on the table node again. It still resolved with the same upstream nodes, which matches the documented behavior that deleting a table keeps its lineage. Nodes created by a test run therefore stay in the account and Region. I found no operation that deletes them.
 
 ## What was not run
 
-Reasons use one of two labels: blocked in the environment, or out of scope.
+Reasons use one of four labels: time, budget, out of scope product, technical limit of the product.
 
 | Item | Reason | What to read instead |
 |---|---|---|
-| Athena engine v3 CTAS from the access point table | Blocked in the environment: creating the bucket for the Athena results location was refused by a guard | The support matrix does not list Athena, so no lineage is expected. Not observed |
-| Athena with the DuckDB engine | Blocked in the environment: same reason | Same as above |
-| Glue 6.1 job that reads the alias and writes a bucket | Blocked in the environment: no output bucket | Reads through an alias from Glue 4.0 are in the [glue-etl evidence record](../../verification-pack/glue-etl/evidence/2026-05-23/evidence-record.yaml). Lineage needs 6.1 or later, and no Spark lineage event was captured in this run |
-| System table `aws-catalog.lineage.events` | Out of scope: account-wide setting | Documentation only |
-| Snowflake and Databricks crawlers | Out of scope | Next section |
+| Glue 6.1 job that reads the alias and writes a bucket | Time | Reads through an alias from Glue 4.0 are in the [glue-etl evidence record](../../verification-pack/glue-etl/evidence/2026-05-23/evidence-record.yaml). Lineage needs 6.1 or later, and no Spark lineage event was captured in this run |
+| System table `aws-catalog.lineage.events` | Technical limit of the product: it is an account-wide setting | Documentation only |
+| Snowflake and Databricks crawlers | Out of scope product | Next section |
 
-Because the Athena and Glue job steps did not run, this page makes no claim that either produces or lacks lineage against an access point. The only negative expectation, Athena producing none, comes from the documentation's support matrix.
+Reads through Athena `SELECT` were not measured separately; the documentation says read-only queries are not captured.
 
 Search note: `PostLineageEvent` and `GetLineageNode` have no match in the 15 sibling repositories searched; they cover reads and writes through access points, not lineage. <!-- spoke-checked: aws-service -->
 
 ## Third-party catalog connection (documentation research only)
 
-Not run in this work. The AWS pages describe two paths:
+Not run in this work (out of scope product). The AWS pages describe two paths:
 
 - **Snowflake**: a crawler on a `SNOWFLAKE` connection reads query and access history (Enterprise Edition or higher). The first run collects the last 7 days. Temporary tables and lineage from Python, Java or Scala code are not captured.
 - **Databricks Unity Catalog**: a crawler on a `DATABRICKS` connection reads `system.access.table_lineage` and `system.access.column_lineage` through a SQL warehouse. The first run collects the last 7 days. Later runs stop two hours before the current time.
@@ -105,9 +117,9 @@ For a lakehouse on FSx for ONTAP S3 Access Points, these crawlers send what Snow
 ## Reproduction steps
 
 1. Create an internet-origin S3 Access Point on a test volume and upload a Parquet file under `data/`.
-2. Create a Glue database and a table with `Location = s3://<alias>/data/`. Create a second table on an ordinary S3 location.
+2. Create a Glue database and a table with `Location = s3://<alias>/data/`. Create a second table on an ordinary S3 location. Optionally run a CTAS in Athena engine version 3 (with `external_location`, in a workgroup that does not enforce its output location) and in the DuckDB engine (`type='HIVE'`, `location`) onto the alias.
 3. Call `GetLineageNode` with the table ARN (`arn:aws:glue:<region>:<account>:table/<db>/<table>`). Retry for a few minutes, because the graph is built asynchronously.
-4. Follow `UpstreamNodes` from the table to the `glue_manual.<db>.<table>` job node, then to the S3 dataset node.
+4. Follow `UpstreamNodes` from the table to the `glue_manual.<db>.<table>` job node, then to the S3 dataset node. Check `DownstreamNodes` of the source table.
 5. Optionally call `PostLineageEvent` with an OpenLineage run event and check that the S3 node gets a second downstream job.
 6. Delete the tables, the database, the access point and the volume. Lineage nodes remain.
 

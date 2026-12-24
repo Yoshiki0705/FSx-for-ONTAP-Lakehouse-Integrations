@@ -31,7 +31,13 @@ client: "boto3 1.45.8 (get_lineage_node, post_lineage_event); AWS CLI 2.38.3 lac
 glue_database: "dd26g_lineage"
 tables:
   - { name: "ap_events",   location: "s3://<alias>/data/" }
-  - { name: "ctrl_events", location: "s3://dd26g-ctrl-<epoch>/data/", note: "control; the bucket was not created, the location is a string only" }
+  - { name: "ctrl_events", location: "s3://dd26g-ctrl-<epoch>/data/", note: "control; the location is a bucket-path string, CreateTable does not read it" }
+  - { name: "src",            location: "s3://<alias>/data/", note: "Parquet external table, source of the Athena CTAS" }
+  - { name: "ctas_v3",        location: "s3://<alias>/<prefix>/", note: "CTAS in Athena engine version 3, external_location on the alias; needed a workgroup with EnforceWorkGroupConfiguration=false" }
+  - { name: "ctas_duck",      location: "s3://<alias>/<prefix>/", note: "CTAS in the Athena DuckDB engine, type='HIVE', location on the alias" }
+  - { name: "ctrl_src",       location: "s3://<control-bucket>/<prefix>/", note: "control: same step on an ordinary S3 bucket" }
+  - { name: "ctrl_ctas_v3",   location: "s3://<control-bucket>/<prefix>/", note: "control" }
+  - { name: "ctrl_ctas_duck", location: "s3://<control-bucket>/<prefix>/", note: "control" }
 # Functional Test Results
 functional_tests:
   - test: "PutObject of the Parquet file through the alias"
@@ -55,6 +61,15 @@ functional_tests:
   - test: "Control: CreateTable on a plain S3 location string, then GetLineageNode"
     result: "found, 60-90 seconds after CreateTable (third 30-second poll)"
     details: "Same shape: S3 dataset node s3://dd26g-ctrl-<epoch>/data -> glue_manual job -> table"
+  - test: "GetLineageNode on src, ctas_v3, ctas_duck and the three control tables (table ARN)"
+    result: "found; identical chain for all six"
+    details: "TableNode (DatasetLineageNode, name <db>/<table>, forms Dataset, DatasetLifecycleStateChange CREATE, DatasetSchema with the columns) <- JobLineageNode glue_manual.<db>.<table> <- DatasetLineageNode with SourceIdentifier s3://<alias or bucket>/<prefix> (no trailing slash). Tables created through Athena engine version 3 and the DuckDB engine look the same as tables created by Glue CreateTable."
+  - test: "Edge from src to the CTAS result table (Athena engine version 3 and DuckDB engine), and the same for the control bucket"
+    result: "no edge"
+    details: "DownstreamNodes of src is empty. The CTAS result chain holds only its own S3 location and its own CreateTable job node. Athena queries add no table-to-table lineage; the alias appears as a plain string with no volume or SVM information."
+  - test: "Node lookup latency after table creation"
+    result: "retries of about 15-90 seconds"
+    details: "EntityNotFoundException until the node existed"
   - test: "PostLineageEvent with input namespace s3://<alias>, name data"
     result: "accepted"
     details: "HTTP 200, empty body. Event joined the S3 node CreateTable had created; no second node. No rejection or rewrite of the alias."
@@ -68,28 +83,25 @@ node_ids:
   table_node: "<node-table>"
   note: "Real IDs are not published; they are not needed to reproduce."
 not_run:
-  - { item: "Athena engine v3 CTAS from the alias table", reason: "blocked in the environment: bucket creation for the results location was refused by a guard" }
-  - { item: "Athena with the DuckDB engine", reason: "blocked in the environment: same reason" }
-  - { item: "Glue 6.1 job reading the alias and writing a bucket", reason: "blocked in the environment: no output bucket" }
-  - { item: "Lineage system table aws-catalog.lineage.events", reason: "out of scope: account-wide setting" }
-  - { item: "Snowflake and Databricks crawlers; third-party catalog connection", reason: "out of scope: documentation research only" }
-  - { item: "IAM role dd26g-glue-role, Athena workgroups dd26g-v3 and dd26g-duckdb", reason: "not created: nothing in this run needed them" }
+  - { item: "Glue 6.1 job reading the alias and writing a bucket (Spark OpenLineage events)", reason: "time" }
+  - { item: "Lineage system table aws-catalog.lineage.events", reason: "technical limit of the product: account-wide setting" }
+  - { item: "Snowflake and Databricks crawlers; third-party catalog connection", reason: "out of scope product" }
   - { item: "Separate lineage price", reason: "not found on the documentation pages read; not confirmed" }
 # Verification Level
-current_level: "Functional Verified (CreateTable lineage and PostLineageEvent only)"
+current_level: "Functional Verified (CreateTable lineage, PostLineageEvent, and Athena engine v3 / DuckDB CTAS on an alias)"
 scope: "Glue Data Catalog Lineage for tables and OpenLineage events that name an FSx for ONTAP S3 Access Points alias; lookup by table ARN and node"
 out_of_scope:
   - "Spark-emitted lineage (Glue 6.1, EMR) reading an alias"
-  - "Athena engines"
   - "Column-level lineage"
   - "Whether the graph identifies the FSx for ONTAP volume (it does not: the node carries the alias string)"
 known_limitations:
-  - "Lineage is asynchronous and best effort; the time for the alias table was not measured, only that it was absent after 1-2 minutes"
-  - "The control location was a string, not an existing bucket"
+  - "Lineage is asynchronous and best effort; node lookup needed retries of about 15-90 seconds after creation"
+  - "Athena SELECT reads were not measured separately; the documentation says read-only queries are not captured"
   - "Lineage nodes created by this run remain in the account and Region after teardown"
   - "One run, one Region, one alias"
 # Teardown
 teardown:
-  created: ["Glue database and two tables", "S3 Access Point", "FSx for ONTAP volume (no final backup)"]
-  teardown_order: ["glue tables", "glue database", "S3 Access Point (Amazon FSx API)", "volume"]
+  created: ["Glue database and tables", "2 Athena workgroups", "results bucket (control)", "objects on the S3 Access Point", "S3 Access Point", "FSx for ONTAP volume (no final backup)"]
+  teardown_order: ["Glue tables", "Glue database", "Athena workgroups", "results bucket", "access point objects", "S3 Access Point (Amazon FSx API)", "volume"]
+  result: "all of the above were deleted and read back as gone"
   not_removable: ["lineage nodes and job nodes in the Data Catalog"]
