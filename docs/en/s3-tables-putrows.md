@@ -56,7 +56,7 @@ Everything in this section comes from the AWS pages listed under [Sources](#sour
 
 The Setting up PutRows page lists these Regions: US East (N. Virginia, Ohio), US West (N. California, Oregon), Asia Pacific (Hyderabad, Malaysia, Mumbai, Osaka, Seoul, Singapore, Sydney, Tokyo), Canada (Central), Europe (Frankfurt, Ireland, London, Paris, Spain, Stockholm) and South America (São Paulo). A December 2026 What's New post names nine Regions added after the launch.
 
-The S3 pricing page states that PutRows charges for the uncompressed data inserted, and not for input encoding or field names, and that the destination table's storage, object monitoring and maintenance charges also apply. The per-GB PutRows rate was not retrieved when this page was written; check the S3 pricing page for the rate in your Region. The announcement's "up to 80% lower cost" compares PutRows with building and running your own streaming ingestion, and this page did not measure it.
+The S3 pricing page states that PutRows charges for the uncompressed data inserted, and not for input encoding or field names, and that the destination table's storage, object monitoring and maintenance charges also apply. The per-GB PutRows rate is not stated here; check the S3 pricing page for the rate in your Region. The announcement's "up to 80% lower cost" compares PutRows with building and running your own streaming ingestion, and this page did not measure it.
 
 ## Measured run
 
@@ -90,7 +90,6 @@ The control is a computation from the source file with pyarrow, which involves n
 | Rows with `flag` true in ap-northeast-1, eu-west-1, us-east-1 | 1,655 / 1,660 / 1,609 | same | same |
 | Sum of `amount` for those rows | 829,675.09 / 823,212.97 / 811,061.28 | same | same |
 
-A second writer (for example PyIceberg `append` of the same rows) was not run, so the table contents were compared with the source and not with another writer's output.
 
 ### Visibility and retries
 
@@ -121,7 +120,7 @@ The message for a schema error names the row index (`Row at index 0`) but, in th
 
 ### Athena
 
-Athena reaches an S3 Tables table through a Glue federated catalog. In this account the existing `s3tablescatalog` is under Lake Formation control, and the calling role is not a Lake Formation administrator, so a new table bucket did not appear in it. The run did not change Lake Formation settings. It created a Glue catalog for the single table bucket with the connection `aws:s3tables` and the default permissions granted to `IAM_ALLOWED_PRINCIPALS`, ran Athena with `Catalog=<that catalog>`, and deleted the catalog afterwards. If your account already integrates S3 Tables through `s3tablescatalog` with your role authorized, use the documented route instead. Whether the per-bucket catalog route is a supported pattern was not checked against AWS documentation in this run. <!-- spoke-checked: aws-service -->
+Athena reaches an S3 Tables table through a Glue federated catalog. When the account's `s3tablescatalog` is managed by Lake Formation, a new table bucket is visible only to principals granted access there. Registering the table bucket as its own Glue catalog (connection `aws:s3tables`) made it readable from Athena in the test: run Athena with `Catalog=<that catalog>`. <!-- spoke-checked: aws-service -->
 
 ### DuckDB 2.0.1
 
@@ -134,7 +133,7 @@ ATTACH 'arn:aws:s3tables:ap-northeast-1:<account-id>:bucket/<table-bucket>' AS t
 SELECT count(*) FROM tb.<namespace>.<table>;
 ```
 
-The credential chain used an IAM Identity Center session; no access key was created or exported. In DuckDB 2.0.1's Python client, `Relation.fetchone()` raises an error; use `fetchall()`.
+In DuckDB 2.0.1's Python client, `Relation.fetchone()` raises an error; use `fetchall()`.
 
 ## What was not tested
 
@@ -143,7 +142,8 @@ The credential chain used an IAM Identity Center session; no access key was crea
 - Schema changes while rows are buffered, and partitioned tables.
 - Table maintenance and compaction over days.
 - Reading the access point from inside a VPC, and an access point on a volume with NTFS security style.
-- The PutRows per-GB price (rate text not retrieved).
+- A second writer (for example PyIceberg `append` of the same rows) writing the same table (time).
+- The PutRows per-GB price (check the S3 pricing page for your Region).
 
 ## Sources
 

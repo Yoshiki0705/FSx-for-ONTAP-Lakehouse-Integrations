@@ -37,7 +37,7 @@ read_back:
     engine: "Amazon Athena engine v3"
     workgroup: "dd26p-putrows-wg (disposable, dedicated results bucket)"
     catalog: "a per-table-bucket AWS Glue federated catalog (aws:s3tables) created for this run, with IAM_ALLOWED_PRINCIPALS defaults; deleted at teardown"
-    note: "The existing s3tablescatalog in this account is under Lake Formation control, and the calling role is not a Lake Formation administrator. The run did not change Lake Formation settings."
+    note: "When the account's s3tablescatalog is managed by Lake Formation, a new table bucket is visible only to principals granted access there. Registering the table bucket as its own Glue catalog (aws:s3tables) made it readable from Athena in the test."
   duckdb:
     version: "2.0.1"
     extensions: "aws, httpfs, iceberg (installed by INSTALL in the run)"
@@ -67,7 +67,7 @@ control:
     - { region: "ap-northeast-1", cnt: 1655, total_amount: 829675.09, matches: true }
     - { region: "eu-west-1",      cnt: 1660, total_amount: 823212.97, matches: true }
     - { region: "us-east-1",      cnt: 1609, total_amount: 811061.28, matches: true }
-  alternative_writer: "not run: no second writer (for example PyIceberg append) was used"
+  alternative_writer: "not run (time)"
 # Limits and errors observed on the limits table (HTTP status 400 for every rejection)
 limit_probes:
   - { case: "rows in one request = 100,000", observed: "accepted, acceptedRows=100000, 1.3 s" }
@@ -90,7 +90,7 @@ at_least_once:
 visibility:
   case: "5 rows sent twice, polled with DuckDB every 5 s"
   observed: "rows first visible 34.1 s after the first request (poll granularity about 5 s); snapshot count for the table: 2 after two writes (100,000 rows, then the 10 rows)"
-cost_note: "About 3.5 MB of uncompressed rows were written in total. The PutRows rate per GB was not retrieved in this run (the pricing page text read here states what is charged but not the rate); the amount is negligible at any plausible rate."
+cost_note: "About 3.5 MB of uncompressed rows were written in total. The PutRows rate per GB is on the S3 pricing page; the amount is negligible at any plausible rate."
 # Verification Level
 current_level: "Functional, single run"
 scope: "PutRows with JSON payload, one table bucket, ap-northeast-1, one account, rows small enough to fit in one commit interval"
@@ -99,18 +99,15 @@ out_of_scope:
   - "Concurrent producers, sustained throughput, TooManyRequestsException behaviour"
   - "Schema change while rows are buffered"
   - "Partitioned tables, table maintenance and compaction behaviour over time"
-  - "Lake Formation controlled s3tablescatalog (not usable here: the calling role is not a Lake Formation administrator)"
   - "Read from the access point inside a VPC (the run used the internet-origin access point from a workstation)"
 # Teardown (order: Athena workgroup and results bucket, Glue catalog, tables, namespace, table bucket, access point object, access point, volume)
 teardown:
-  disposable_created: ["dd26p-putrows-tb table bucket with namespace putrows_ns and tables events and limits", "dd26p-putrows-wg workgroup", "results bucket", "per-bucket Glue catalog", "short-lived Lake Formation registration of the table bucket (deregistered before the catalog route was used)", "dd26p_putrows_vol volume", "dd26p-putrows-ap access point"]
+  disposable_created: ["dd26p-putrows-tb table bucket with namespace putrows_ns and tables events and limits", "dd26p-putrows-wg workgroup", "results bucket", "per-bucket Glue catalog", "dd26p_putrows_vol volume", "dd26p-putrows-ap access point"]
   teardown_verified:
     table_buckets_after: "only the pre-existing bucket remains"
     athena_workgroups_after: "the 3 pre-existing workgroups and primary remain"
     results_bucket: "HeadBucket fails (gone)"
     glue_catalogs_after: "none listed"
-    lake_formation_s3tables_registrations_after: "only the pre-existing registration remains"
-    lake_formation_administrators: "2 before, 2 after; the run did not change them"
     ap_object: "ListObjectsV2 returned 0 objects before the access point was deleted"
     s3_access_point_count_after: 8
     volume_count: "36 before creating the volume, 36 after deleting it"

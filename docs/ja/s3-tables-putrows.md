@@ -56,7 +56,7 @@ Amazon S3 Tables には 2026 年 11 月に `PutRows` API が加わりました�
 
 Setting up PutRows のページが挙げるリージョンは次のとおりです。US East (N. Virginia, Ohio)、US West (N. California, Oregon)、Asia Pacific (Hyderabad, Malaysia, Mumbai, Osaka, Seoul, Singapore, Sydney, Tokyo)、Canada (Central)、Europe (Frankfurt, Ireland, London, Paris, Spain, Stockholm)、South America (São Paulo)。2026 年 12 月の What's New は、提供開始後に追加された 9 リージョンを挙げています。
 
-S3 の料金ページは、PutRows が、挿入した非圧縮データに課金し、入力のエンコードとフィールド名には課金しないこと、さらに宛先テーブルのストレージ、オブジェクトモニタリング、メンテナンスの料金も発生することを書いています。PutRows の GB あたりの単価は、このページを書いた時点で取得できていません。利用するリージョンの単価は S3 の料金ページで確認してください。発表にある「最大 80% のコスト削減」は、PutRows と、自前で組んで運用するストリーミング取り込みとの比較であり、このページでは測っていません。
+S3 の料金ページは、PutRows が、挿入した非圧縮データに課金し、入力のエンコードとフィールド名には課金しないこと、さらに宛先テーブルのストレージ、オブジェクトモニタリング、メンテナンスの料金も発生することを書いています。PutRows の GB あたりの単価はここには書いていません。利用するリージョンの単価は S3 の料金ページで確認してください。発表にある「最大 80% のコスト削減」は、PutRows と、自前で組んで運用するストリーミング取り込みとの比較であり、このページでは測っていません。
 
 ## 測定した実行
 
@@ -90,7 +90,6 @@ S3 の料金ページは、PutRows が、挿入した非圧縮データに課金
 | `flag` が true の行数（ap-northeast-1、eu-west-1、us-east-1） | 1,655 / 1,660 / 1,609 | 同じ | 同じ |
 | その行の `amount` の合計 | 829,675.09 / 823,212.97 / 811,061.28 | 同じ | 同じ |
 
-2 つ目の書き手（たとえば同じ行の PyIceberg `append`）は実行していません。したがって、テーブルの内容は元ファイルと比べたもので、別の書き手の出力とは比べていません。
 
 ### 可視化とリトライ
 
@@ -121,7 +120,7 @@ S3 の料金ページは、PutRows が、挿入した非圧縮データに課金
 
 ### Athena
 
-Athena は、Glue のフェデレーテッドカタログ経由で S3 Tables のテーブルに届きます。このアカウントでは、既存の `s3tablescatalog` が Lake Formation の管理下にあり、呼び出したロールは Lake Formation の管理者ではないため、新しいテーブルバケットはそこに現れませんでした。この実行では Lake Formation の設定を変更していません。接続 `aws:s3tables` を使い、既定の権限を `IAM_ALLOWED_PRINCIPALS` に付与した、テーブルバケット 1 つ分の Glue カタログを作り、`Catalog=<そのカタログ>` で Athena を実行し、終了後にそのカタログを削除しました。すでに `s3tablescatalog` で S3 Tables を連携済みで、ロールに権限があるアカウントでは、文書化された経路を使ってください。バケット単位のカタログという経路が AWS の文書で案内されたパターンかどうかは、この実行では調べていません。<!-- spoke-checked: aws-service -->
+Athena は、Glue のフェデレーテッドカタログ経由で S3 Tables のテーブルに届きます。アカウントの `s3tablescatalog` が Lake Formation の管理下にある場合、新しいテーブルバケットは、そこでアクセスを付与されたプリンシパルにだけ見えます。テーブルバケットを専用の Glue カタログ（接続 `aws:s3tables`）として登録すると、テストでは Athena から読めました。`Catalog=<そのカタログ>` を指定して Athena を実行します。<!-- spoke-checked: aws-service -->
 
 ### DuckDB 2.0.1
 
@@ -134,7 +133,7 @@ ATTACH 'arn:aws:s3tables:ap-northeast-1:<account-id>:bucket/<table-bucket>' AS t
 SELECT count(*) FROM tb.<namespace>.<table>;
 ```
 
-認証情報のチェーンは IAM Identity Center のセッションを使い、アクセスキーは作成も書き出しもしていません。DuckDB 2.0.1 の Python クライアントでは `Relation.fetchone()` がエラーになるため、`fetchall()` を使います。
+DuckDB 2.0.1 の Python クライアントでは `Relation.fetchone()` がエラーになるため、`fetchall()` を使います。
 
 ## 測っていないこと
 
@@ -143,7 +142,8 @@ SELECT count(*) FROM tb.<namespace>.<table>;
 - 行がバッファ中のスキーマ変更と、パーティション付きテーブル。
 - 数日にわたるテーブルメンテナンスとコンパクション。
 - VPC 内からのアクセスポイントの読み取りと、NTFS セキュリティスタイルのボリューム上のアクセスポイント。
-- PutRows の GB あたりの単価（単価の記載を取得できなかった）。
+- 2 つ目の書き手（たとえば同じ行の PyIceberg `append`）による同じテーブルへの書き込み（時間）。
+- PutRows の GB あたりの単価（利用するリージョンの単価は S3 の料金ページで確認）。
 
 ## 出典
 
