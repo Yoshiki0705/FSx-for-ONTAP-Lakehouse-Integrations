@@ -68,6 +68,7 @@ python shared/scripts/validate-access.py --access-point-alias $AP_ALIAS --region
 | Glue | `integrations/glue/` | ✅ 機能検証済み |
 | Delta Lake OSS | `integrations/delta-lake-oss/` | ✅ 読み取り検証済み / ❌ 書き込み非サポート |
 | Databricks | `integrations/databricks/` | ⚠️ ブロック（UC が S3 Tables 未対応） |
+| DuckDB（Lambda、ローカル、Athena の DuckDB エンジン） | `integrations/duckdb/` | ✅ 小さなデータで検証済み（[設計と運用](duckdb-design-and-operations.md)を参照） |
 | Snowflake | `integrations/snowflake/` | ✅ 検証済み（Glue REST + VENDED_CREDENTIALS で Iceberg 読み取り; S3 AP 経由 External Stage） |
 
 各ベンダーの `README.md` と `docs/ja/setup-guide.md` を参照してください。
@@ -77,3 +78,4 @@ python shared/scripts/validate-access.py --access-point-alias $AP_ALIAS --region
 - [アーキテクチャ概要](architecture.md)
 - [対応リージョン](supported-regions.md)
 - [ベンダー比較](vendor-comparison.md)
+- [DuckDB の設計と運用](duckdb-design-and-operations.md)

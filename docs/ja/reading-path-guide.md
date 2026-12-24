@@ -245,6 +245,7 @@ graph TD
 | | [Region Design Guide](./region-design-guide.md) | マルチリージョン設計 |
 | **実装** | [DataSync → S3 ガイド](./datasync-to-s3-guide.md) | DataSync パスの実装詳細 |
 | | [Kafka-ClickHouse-UC 接続](./kafka-clickhouse-unity-catalog-connectivity.md) | ストリーミング + OLAP パス |
+| | [DuckDB の設計と運用](./duckdb-design-and-operations.md) | DuckDB の経路選択、サイジング、ID、テーブルのメンテナンス、コスト制御、ランブック |
 | | [Networking](./fsx-ontap-s3ap-networking.md) | VPC / AP / エンドポイント |
 | | [Supported Regions](./supported-regions.md) | リージョン対応状況 |
 | **検証** | [互換性マトリクス](./compatibility-matrix.md) | プラットフォーム/フォーマット互換性 |
@@ -305,6 +306,7 @@ graph LR
 |---|---|---|
 | FSx for ONTAP データを Databricks で分析したい | [UC 接続総合ガイド](./fsx-ontap-to-databricks-unity-catalog-guide.md) | [DataSync ガイド](./datasync-to-s3-guide.md) |
 | FSx for ONTAP データを Athena で分析したい | [互換性マトリクス](./compatibility-matrix.md) | [Networking](./fsx-ontap-s3ap-networking.md) |
+| アクセスポイント上の DuckDB（Athena の DuckDB エンジン、拡張、Lambda）を設計・運用したい | [DuckDB の設計と運用](./duckdb-design-and-operations.md) | [DuckDB 統合の README](../../integrations/duckdb/docs/ja/README.md) |
 | FSx for ONTAP データを Snowflake で分析したい | [互換性マトリクス](./compatibility-matrix.md) | [UC 接続総合ガイド](./fsx-ontap-to-databricks-unity-catalog-guide.md)（Snowflake セクション） |
 | リアルタイムでデータを取り込みたい | [Kafka-ClickHouse-UC](./kafka-clickhouse-unity-catalog-connectivity.md) | [Event-driven Architecture](./event-driven-architecture.md) |
 | S3 Tables の Iceberg テーブルに 1 回の API 呼び出しで行を書きたい | [S3 Tables PutRows](./s3-tables-putrows.md) | [Iceberg Metadata Catalog](./iceberg-metadata-catalog.md) |

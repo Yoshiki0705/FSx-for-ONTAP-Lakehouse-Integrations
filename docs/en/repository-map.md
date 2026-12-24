@@ -65,5 +65,6 @@ environment it was taken in.
 
 - [llms.txt](../../llms.txt) — machine-readable entry point for this repository
 - [Reading Path Guide](./reading-path-guide.md) — how to navigate this repository specifically
+- [DuckDB Design and Operations](./duckdb-design-and-operations.md), [S3 Tables PutRows](./s3-tables-putrows.md) and [Glue Data Catalog Lineage](./glue-data-catalog-lineage.md) — the three newest analytics pages
 - [Cross-Repository Integration Strategy](./cross-repo-integration-strategy.md) — the
   in-progress integration work between these repositories, at implementation detail

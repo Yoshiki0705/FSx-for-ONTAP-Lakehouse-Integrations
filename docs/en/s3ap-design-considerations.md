@@ -89,7 +89,7 @@ S3 Access Points access has different performance characteristics than direct Am
 |--------|---------------|
 | Small files (< 64KB) | Metadata processing overhead is relatively large. Latency-bound, not throughput-bound |
 | Large files (> 1MB) | Data transfer dominates. Performance gap with Amazon S3 narrows |
-| ListObjectsV2 | Latency increases proportionally with directory file count. Seconds-level at millions |
+| ListObjectsV2 | Latency increases with the number of files in the directory. The file count at which it becomes slow was not measured |
 | PUT (write) | Additional cost when directory creation is involved |
 | Concurrent requests | Throttled by FSx for ONTAP throughput capacity |
 
@@ -137,7 +137,7 @@ When the same data is accessed via NFS/SMB and S3 simultaneously, consistency mu
 | Scenario | Risk |
 |----------|------|
 | S3 GET on a file being written via NFS | May read incomplete data |
-| NFS read during S3 PUT in progress | File invisible until S3 PUT completes (S3 semantics) |
+| NFS read during S3 PUT in progress | Not tested; do not rely on visibility rules |
 | NFS rename → S3 GET with old key | 404 Not Found |
 | Concurrent NFS + S3 write to same file | Last-writer-wins. Data loss risk |
 

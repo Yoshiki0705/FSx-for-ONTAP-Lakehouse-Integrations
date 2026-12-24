@@ -98,6 +98,7 @@ Athena エンジン v3 と DuckDB エンジンで作ったテーブルは、Glue
 | 項目 | 理由 | 代わりに読むもの |
 |---|---|---|
 | エイリアスを読みバケットへ書く Glue 6.1 ジョブ | 時間 | Glue 4.0 でのエイリアス経由の読み取りは [glue-etl の記録](../../verification-pack/glue-etl/evidence/2026-05-23/evidence-record.yaml)にある。リネージは 6.1 以降が必要で、今回は Spark のリネージイベントを取得していない |
+| Iceberg テーブル、およびファイルを書き換え・削除する `OPTIMIZE` と `VACUUM` のリネージイベント | 時間 | ドキュメントのみ |
 | システムテーブル `aws-catalog.lineage.events` | 製品の技術的な制約: アカウント全体の設定 | ドキュメントのみ |
 | Snowflake と Databricks のクローラー | 対象外の製品 | 次の節 |
 

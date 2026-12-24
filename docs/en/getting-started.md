@@ -68,6 +68,7 @@ python shared/scripts/validate-access.py --access-point-alias $AP_ALIAS --region
 | Glue | `integrations/glue/` | ✅ Functional Verified |
 | Delta Lake OSS | `integrations/delta-lake-oss/` | ✅ Read Verified / ❌ Write |
 | Databricks | `integrations/databricks/` | ⚠️ Blocked (UC does not support S3 Tables) |
+| DuckDB (Lambda, local, Athena DuckDB engine) | `integrations/duckdb/` | ✅ Verified on small data (see [design and operations](duckdb-design-and-operations.md)) |
 | Snowflake | `integrations/snowflake/` | ✅ Verified (Iceberg via Glue REST + VENDED_CREDENTIALS; External Stage via S3 AP) |
 
 See each vendor's `README.md` and `docs/en/setup-guide.md` for details.
@@ -77,3 +78,4 @@ See each vendor's `README.md` and `docs/en/setup-guide.md` for details.
 - [Architecture Overview](architecture.md)
 - [Supported Regions](supported-regions.md)
 - [Vendor Comparison](vendor-comparison.md)
+- [DuckDB Design and Operations](duckdb-design-and-operations.md)

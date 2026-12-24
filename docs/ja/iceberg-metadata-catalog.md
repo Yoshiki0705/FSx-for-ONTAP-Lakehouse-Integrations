@@ -158,7 +158,7 @@ FSx for ONTAP ──S3 AP──→ Bedrock KB (RAG, Vision)
 
 **ガバナンスモデル**: Lake Formation LF-Tags をメタデータテーブルの列/行に適用。タグ例: `department=engineering`, `sensitivity=confidential`, `classification=medical_image`
 
-> **リージョン対応に関する注記**: デプロイ前にターゲットリージョンでの S3 Tables の利用可否を確認すること。ap-northeast-1 で S3 Tables が未対応の場合は、Glue Catalog + セルフマネージド Iceberg テーブルをフォールバックとして使用（同一スキーマ、手動コンパクション必要）。S3 Tables が利用可能になった時点での移行は容易。
+> **リージョン対応に関する注記**: デプロイ前にターゲットリージョンでの S3 Tables の利用可否を確認すること。ap-northeast-1 で S3 Tables が未対応の場合は、Glue Catalog + セルフマネージド Iceberg テーブルをフォールバックとして使用（同一スキーマ。メンテナンスは自動では動かない。Athena エンジンバージョン 3 の `OPTIMIZE`/`VACUUM` を実行するか、Glue Data Catalog のテーブルオプティマイザーを有効にする）。S3 Tables が利用可能になった時点での移行は容易。
 
 ### Databricks パス (Unity Catalog + Mosaic AI)
 
@@ -292,15 +292,17 @@ ALTER TABLE managed_iceberg_metadata
 
 | 基準 | S3 Tables | Snowflake Managed Iceberg | Glue Catalog (セルフマネージド Iceberg) |
 |------|-----------|--------------------------|----------------------------------------|
-| **運用負荷** | なし (フルマネージド) | なし (フルマネージド) | 中 (手動コンパクション、スナップショット期限) |
+| **運用負荷** | なし (フルマネージド) | なし (フルマネージド) | 中 (Athena エンジンバージョン 3 の `OPTIMIZE`/`VACUUM`、または Glue Data Catalog のテーブルオプティマイザー) |
 | **クエリ性能** | セルフマネージド比 3x | 同等 | ベースライン |
 | **クロスプラットフォーム** | ✅ Iceberg REST endpoint | ✅ Horizon REST Catalog | ✅ Glue Catalog + Iceberg |
 | **ガバナンス** | Lake Formation + SageMaker Lakehouse | Horizon (Row Access Policy, Masking) | Lake Formation |
 | **外部エンジン適用** | ✅ (Lake Formation 経由) | ✅ (Horizon 経由) | ✅ (Lake Formation 経由) |
-| **自動コンパクション** | ✅ 組み込み | ✅ 組み込み | ❌ 手動 or Glue ジョブ |
+| **自動コンパクション** | ✅ 組み込み | ✅ 組み込み | 有効化が必要: Glue Data Catalog のテーブルオプティマイザー（コンパクション、スナップショット保持、孤立ファイルの削除）、または手動の `OPTIMIZE`/`VACUUM`。FSx for ONTAP S3 Access Points 上のロケーションでは未実行 |
 | **コスト (10万レコード)** | ~$5-15/月 | Snowflake コンピュートに含む | ~$5/月 + メンテナンスコンピュート |
 | **リージョン対応** | 拡大中 (要確認) | 全 Snowflake リージョン | 全 AWS リージョン |
 | **最適な用途** | AWS ネイティブ + マルチエンジン | Snowflake ファースト + 外部共有 | 最大の柔軟性 |
+
+Glue Data Catalog のテーブルオプティマイザーは、Iceberg のメンテナンスとして、コンパクション、スナップショット保持、孤立ファイルの削除の 3 つを提供します（[AWS Glue ドキュメント、2026-12-25 に確認](https://docs.aws.amazon.com/glue/latest/dg/table-optimizers.html)）。FSx for ONTAP S3 Access Points のエイリアスをロケーションに持つテーブルで動くかは、ここでは試していません。Athena の DuckDB エンジンは `OPTIMIZE` と `VACUUM` を実行できません。[DuckDB の設計と運用](duckdb-design-and-operations.md)を参照してください。
 
 **推奨**: AWS ネイティブパスでは S3 Tables から開始。外部エンジンへの Horizon ガバナンスが必要な場合は Snowflake Managed Iceberg を追加。S3 Tables が未対応のリージョンでは Glue Catalog をフォールバックとして使用。
 

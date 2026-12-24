@@ -158,7 +158,7 @@ FSx for ONTAP ──S3 AP──→ Bedrock KB (RAG, Vision)
 
 **Governance model**: Lake Formation LF-Tags applied to metadata table columns/rows. Example tags: `department=engineering`, `sensitivity=confidential`, `classification=medical_image`.
 
-> **Region availability note**: Verify S3 Tables availability in your target region before deployment. If S3 Tables is not yet available in ap-northeast-1, use Glue Catalog with self-managed Iceberg tables as fallback (same schema, manual compaction required). Migration to S3 Tables is straightforward once available.
+> **Region availability note**: Verify S3 Tables availability in your target region before deployment. If S3 Tables is not yet available in ap-northeast-1, use Glue Catalog with self-managed Iceberg tables as fallback (same schema; maintenance is not automatic: run Athena engine version 3 `OPTIMIZE`/`VACUUM` or enable the Glue Data Catalog table optimizers). Migration to S3 Tables is straightforward once available.
 
 ### Databricks Path (Unity Catalog + Mosaic AI)
 
@@ -224,15 +224,17 @@ FSx for ONTAP ──S3 AP Stage──→ COPY INTO → Managed Iceberg Table
 
 | Criteria | S3 Tables | Snowflake Managed Iceberg | Glue Catalog (self-managed Iceberg) |
 |----------|-----------|--------------------------|-------------------------------------|
-| **Management overhead** | None (fully managed) | None (fully managed) | Medium (manual compaction, snapshot expiry) |
+| **Management overhead** | None (fully managed) | None (fully managed) | Medium (Athena engine version 3 `OPTIMIZE`/`VACUUM`, or Glue Data Catalog table optimizers) |
 | **Query performance** | 3x vs self-managed | Comparable | Baseline |
 | **Cross-platform access** | ✅ Iceberg REST endpoint | ✅ Horizon REST Catalog | ✅ Glue Catalog + Iceberg |
 | **Governance** | Lake Formation + SageMaker Lakehouse | Horizon (Row Access Policy, Masking) | Lake Formation |
 | **External engine enforcement** | ✅ (via Lake Formation) | ✅ (via Horizon) | ✅ (via Lake Formation) |
-| **Auto-compaction** | ✅ Built-in | ✅ Built-in | ❌ Manual or Glue job |
+| **Auto-compaction** | ✅ Built-in | ✅ Built-in | Opt-in: Glue Data Catalog table optimizers (compaction, snapshot retention, orphan file deletion) or manual `OPTIMIZE`/`VACUUM`. Not run against an FSx for ONTAP S3 Access Points location here |
 | **Cost (100K records)** | ~$5-15/month | Included in Snowflake compute | ~$5/month + maintenance compute |
 | **Region availability** | Expanding (check current) | All Snowflake regions | All AWS regions |
 | **Best for** | AWS-native + multi-engine | Snowflake-first + external sharing | Maximum flexibility |
+
+Glue Data Catalog table optimizers offer three Iceberg maintenance jobs: compaction, snapshot retention and orphan file deletion ([AWS Glue documentation, read 2026-12-25](https://docs.aws.amazon.com/glue/latest/dg/table-optimizers.html)). Whether they run against a table whose location is an FSx for ONTAP S3 Access Points alias was not tested here. The Athena DuckDB engine cannot run `OPTIMIZE` or `VACUUM`; see [DuckDB design and operations](duckdb-design-and-operations.md).
 
 **Recommendation**: Start with S3 Tables for AWS-native path. Add Snowflake Managed Iceberg if Horizon governance is required for external engines. Use Glue Catalog as fallback for regions where S3 Tables is not yet available.
 

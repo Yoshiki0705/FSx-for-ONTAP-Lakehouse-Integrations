@@ -57,6 +57,16 @@ ONTAP Snapshot works regardless of access method. Snapshots capture the volume s
 
 Snapshot does not understand table semantics. Restoring a snapshot restores all files, including potentially in-progress writes. For Lakehouse tables, this means the table's transaction log and data files are restored together, which may leave the table in a state that requires repair (for example, orphaned data files referenced by a rolled-back commit).
 
+After restoring a volume that holds table files (the steps are not tested on an Iceberg table whose catalog is the Glue Data Catalog):
+
+1. Stop the writers.
+2. Restore the volume, or copy the files back from `.snapshot`.
+3. For an Iceberg table with an external catalog, point the table's metadata location at a metadata JSON file that exists in the restored files, or register the table again.
+4. Read the whole table and compare row counts with the record from before the incident.
+5. For a Hive-style Parquet table, run `MSCK REPAIR TABLE` if partitions disappeared.
+
+Take a snapshot before each compaction or bulk write-back, because both rewrite many files. AWS states that incomplete multipart uploads are not included in volume backups, so a backup taken during a write-back can lack the file being written.
+
 ## Recovery Decision Matrix
 
 | Failure Type | Primary Recovery | Secondary Recovery |

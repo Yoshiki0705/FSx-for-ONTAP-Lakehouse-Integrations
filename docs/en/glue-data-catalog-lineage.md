@@ -98,6 +98,7 @@ Reasons use one of four labels: time, budget, out of scope product, technical li
 | Item | Reason | What to read instead |
 |---|---|---|
 | Glue 6.1 job that reads the alias and writes a bucket | Time | Reads through an alias from Glue 4.0 are in the [glue-etl evidence record](../../verification-pack/glue-etl/evidence/2026-05-23/evidence-record.yaml). Lineage needs 6.1 or later, and no Spark lineage event was captured in this run |
+| Iceberg tables, and lineage events for `OPTIMIZE` and `VACUUM` (which rewrite and delete files) | Time | Documentation only |
 | System table `aws-catalog.lineage.events` | Technical limit of the product: it is an account-wide setting | Documentation only |
 | Snowflake and Databricks crawlers | Out of scope product | Next section |
 

@@ -53,6 +53,12 @@ number to another context without carrying its conditions.
   problem being solved. 5 minutes.
 - [Engine Selection Guide](docs/en/engine-selection-guide.md) — which analytics engine suits
   which use case. Read before picking an integration directory.
+- [DuckDB Design and Operations](docs/en/duckdb-design-and-operations.md) — choosing between the
+  Athena DuckDB engine (Preview), the DuckDB Athena extension and DuckDB in Lambda; sizing against
+  shared throughput, identity, table maintenance, cost controls and a runbook. Companion pages:
+  [S3 Tables PutRows](docs/en/s3-tables-putrows.md) and
+  [Glue Data Catalog lineage](docs/en/glue-data-catalog-lineage.md). Measured on 2026-12-24 with
+  DuckDB 2.0.1; [integration README](integrations/duckdb/README.md).
 - [Compatibility Matrix](docs/en/compatibility-matrix.md) — the platform × format × mode
   grid, the S3 Access Point constraint table, and the commit-protocol sequence diagrams that
   explain *why* Delta Lake writes fail where Iceberg writes succeed.
@@ -129,7 +135,7 @@ the CloudFormation `[{"ParameterKey":"X","ParameterValue":"Y"}]` form; those und
   including a bare `FSx`, are not used in new text, and CI rejects them in every tracked
   Markdown, text, YAML, JSON and shell file. Occurrences that predate the check are counted per
   file in `scripts/fsx-naming-debt.txt`, which can only shrink.
-- **Languages**: `docs/en/` and `docs/ja/` hold 40 documents each and are kept at parity in
+- **Languages**: `docs/en/` and `docs/ja/` hold the same set of documents and are kept at parity in
   section structure and in unit-bearing quantities. Integration docs follow the same
   `docs/en/` and `docs/ja/` split.
 - **Example data**: IP addresses come from the RFC 5737 range (`198.51.100.x`); AWS account

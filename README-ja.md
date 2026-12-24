@@ -18,6 +18,7 @@
 | そもそも参照先がこのリポジトリで正しいかを確かめる | [問いごとの参照先リポジトリ](docs/ja/repository-map.md) | 3 分 |
 | 何のための構成かを専門用語なしで把握する | [ビジネスガイド](docs/ja/quickstart-business-guide.md) | 5分 |
 | ユースケースに合うエンジンを選ぶ | [エンジン選定ガイド](docs/ja/engine-selection-guide.md) | 10分 |
+| アクセスポイント上の DuckDB（Athena の DuckDB エンジン、拡張、Lambda）を設計・運用する | [DuckDB の設計と運用](docs/ja/duckdb-design-and-operations.md) | 20分 |
 | アーキテクチャの選択肢とトレードオフを比較する | [アーキテクチャ比較](docs/adoption-guide/architecture-comparison-ja.md) | 15分 |
 | S3 AP のディレクトリ設計・性能特性を理解する | [S3 AP 設計考慮事項](docs/ja/s3ap-design-considerations.md) | 15分 |
 | PoC をエンドツーエンドで実行する | [PoC 実行ガイド](docs/implementation-guide/poc-execution-guide-ja.md) | 15分 |
@@ -38,7 +39,8 @@
 | [Glue ETL](integrations/glue/) | ✅ 検証済み | Crawler + Medallion | 読み取り + 書き戻し (Parquet) |
 | [EMR Spark](integrations/emr-spark/) | ✅ 検証済み | Spark SQL + Iceberg | 読み取り + 書き戻し、10K 行 16 秒 |
 | [Redshift Spectrum](integrations/redshift-spectrum/) | ✅ 検証済み | External Schema + Lake Formation | 5M 行 4.3 秒 |
-| [DuckDB Lambda](integrations/duckdb/) | ✅ 検証済み | サーバーレス軽量 | 5M 行 779ms、~$0.00001/クエリ |
+| [DuckDB Lambda](integrations/duckdb/) | ✅ 検証済み（小さなデータ） | サーバーレス軽量 | Lambda のウォームクエリは 144 KB の 1 ファイルで 50-168 ms（DuckDB 2.0.1、1,024 MB、2026-12-24）。ローカルの `COUNT(*)` は 5M 行で 779 ms（DuckDB 1.4.4、2026-05-23）。条件は [DuckDB の README](integrations/duckdb/docs/ja/README.md#検証ステータス) |
+| [Athena の DuckDB エンジン（プレビュー）](integrations/duckdb/docs/ja/README.md#reinvent-2026-以降の-aws-上の-duckdb) | ✅ 検証済み（小さなデータ） | アクセスポイント上の Glue テーブル | 144 KB の 1 ファイルで Hive と Iceberg v2 の読み書きを確認。このエンジンでは `OPTIMIZE`/`VACUUM` を実行できない。[設計と運用](docs/ja/duckdb-design-and-operations.md) |
 | [Snowflake](integrations/snowflake/) | ✅ 検証済み | External Stage (`AWS_ACCESS_POINT_ARN`) | SELECT + External Table |
 | [Delta Lake OSS](integrations/delta-lake-oss/) | ⚠️ 読み取りのみ | delta-rs + Spark | 書き込みは 501（条件付き書き込み非対応） |
 | [Databricks](integrations/databricks/) | ⚠️ ブロック中 | Unity Catalog + Delta Lake | セッションポリシーが S3 AP ARN を認識しない |
@@ -82,7 +84,7 @@
 
 | 制約 | 影響 | 回避策 |
 |---|---|---|
-| 条件付き書き込み非対応 (If-None-Match) | Delta/Iceberg/Hudi が直接書き込み不可 | FSx for ONTAP から読み取り、S3 に書き込み |
+| 条件付き書き込み非対応 (If-None-Match) | Delta Lake はコミットできない（HTTP 501）。Iceberg は Glue Data Catalog のポインタでコミットされ、Athena で小さなテーブルに書けた。Hudi は未検証 | Delta: FSx for ONTAP から読み取り、S3 に書き込み。Iceberg: Athena と Glue Data Catalog を使う。[互換性マトリクス](docs/ja/compatibility-matrix.md)を参照 |
 | Databricks セッションポリシーが S3 AP ARN を拒否 | Unity Catalog External Location がブロック | DataSync → S3、または OpenSharing（分析中） |
 | 同一リージョン要件 | 分析エンジンと FSx for ONTAP を同一リージョンに配置 | [リージョン設計ガイド](docs/ja/region-design-guide.md) |
 | ONTAP S3 object-store-server と S3 AP の競合 | 同一 SVM に共存不可 | 別 SVM を使用 |
@@ -116,7 +118,7 @@
 | [ONTAP-Edge-to-Cloud-AI](https://github.com/Yoshiki0705/ONTAP-Edge-to-Cloud-AI) | エッジ (Raspberry Pi) → ONTAP → Kafka — [製造プラットフォーム](integrations/manufacturing-data-platform/)にフィード |
 | [FSx-for-ONTAP-Adoption-Playbook](https://github.com/Yoshiki0705/FSx-for-ONTAP-Adoption-Playbook) | ライフサイクルとドメインで整理した導入設計ノート。データ活用ハブが、本リポジトリの統合の上流にあるアクセスポイントの制約とデータセット版管理の判断を扱う |
 
-**ドキュメント索引**: [リーディングパスガイド](docs/ja/reading-path-guide.md) · [業界別ソリューションカタログ（26 業界）](docs/ja/industry-solution-catalog.md)
+**ドキュメント索引**: [リーディングパスガイド](docs/ja/reading-path-guide.md) · [S3 Tables PutRows](docs/ja/s3-tables-putrows.md) · [Glue Data Catalog のリネージ](docs/ja/glue-data-catalog-lineage.md) · [業界別ソリューションカタログ（26 業界）](docs/ja/industry-solution-catalog.md)
 
 **AI エージェント・LLM ツール向け**: [llms.txt](llms.txt) — このリポジトリが何であるか、確度マーカーの読み方、入口、そして誤ると最も時間を失う 8 つの前提。
 
