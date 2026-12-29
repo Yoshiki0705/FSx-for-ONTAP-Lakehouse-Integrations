@@ -33,14 +33,14 @@ ORDER BY submission_date_time DESC;
 | 書き込みスループット | ETL 書き戻し中の MB/s | CloudWatch `DataWriteBytes` / 書き込み時間 | FSx for ONTAP プロビジョンドスループットの ≥ 50% |
 | 同時クエリスループット | 同時負荷下の集約スループット | 複数同時クエリ | プロビジョンド上限まで線形スケーリング |
 
-**注意**: S3 Access Points 経由の S3 API スループットは FSx for ONTAP ファイルシステムのプロビジョンドスループット容量に依存します。ネイティブ S3 のスループットとは同等ではありません。（[ソース](https://docs.aws.amazon.com/fsx/latest/ONTAPGuide/performance.html)）
+**注意**: S3 Access Points 経由の S3 API スループットは FSx for ONTAP ファイルシステムのプロビジョンドスループットキャパシティに依存します。ネイティブ S3 のスループットとは同等ではありません。（[ソース](https://docs.aws.amazon.com/fsx/latest/ONTAPGuide/performance.html)）
 
 ### 3. スキャンあたりのコスト（TB 単位）
 
 | メトリクス | 定義 | 測定方法 | 目標 |
 |--------|-----------|-------------------|--------|
 | Athena コスト/TB | スキャンした TB あたりの Athena クエリコスト | $5/TB（Athena 料金）+ FSx for ONTAP スループットコスト | 合計 < $10/TB |
-| ストレージコスト/TB | TB あたりの月額ストレージコスト | FSx for ONTAP SSD + キャパシティプール料金 | S3 Standard + ETL パイプラインコストと比較 |
+| ストレージコスト/TB | TB あたりの月額ストレージコスト | FSx for ONTAP SSD + 容量プール料金 | S3 Standard + ETL パイプラインコストと比較 |
 | 総所有コスト | ストレージ + コンピュート + データ転送 | 月額請求分析 | 現在の NAS + S3 コピーパイプラインコスト未満 |
 
 **コスト比較フレームワーク**:

@@ -571,7 +571,7 @@ UC 管理 Delta/Iceberg テーブル（S3 上）
 | データタイプ | 保持期間 | ストレージ階層 | 削除方法 |
 |------------|---------|-------------|---------|
 | アクティブ分析データ | 無期限（使用中） | FSx for ONTAP SSD | 手動レビュー + 承認 |
-| 過去の分析データ | ビジネス要件に従う | FSx for ONTAP Capacity Pool（FabricPool） | 自動階層化、手動削除 |
+| 過去の分析データ | ビジネス要件に従う | FSx for ONTAP 容量プール（FabricPool） | 自動階層化、手動削除 |
 | 監査ログ（CloudTrail） | 7 年（SOX）/ 6 年（HIPAA） | S3（CloudTrail 送信先） | S3 ライフサイクルポリシー |
 | ONTAP スナップショット | スナップショットポリシーに従う（例：日次 7、週次 4） | FSx for ONTAP SSD（copy-on-write） | ポリシーに従い自動 |
 | RAG エンベディング | ソースドキュメントの保持期間と同じ | OpenSearch Serverless | ソース削除後に Knowledge Base を再同期 |
