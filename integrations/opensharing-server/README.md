@@ -193,12 +193,34 @@ recipients in `storageLocation` is left as configured.
 | Method | Path | Description |
 |--------|------|-------------|
 | GET | `/api/v1/shares` | List shares |
+| GET | `/api/v1/shares/{share}` | Get share metadata |
+| GET | `/api/v1/shares/{share}/schemas` | List schemas in a share |
 | GET | `/api/v1/shares/{share}/all-volumes` | List all volumes in a share |
 | GET | `/api/v1/shares/{share}/schemas/{schema}/volumes` | List volumes in a schema |
 | GET | `/api/v1/shares/{share}/schemas/{schema}/volumes/{volume}` | Get volume details |
 | POST | `/api/v1/shares/{share}/schemas/{schema}/volumes/{volume}/temporary-volume-credentials` | Generate scoped STS credentials |
 | GET | `/api/v1/profile/{recipient}` | Generate credential profile for Databricks `CREATE PROVIDER` |
 | GET | `/health` | Health check |
+
+### Coverage of the upstream OpenSharing protocol
+
+The server implements the recipient-side calls needed to discover and read volumes. It serves no tables, Iceberg REST catalog, or
+other asset types. Paths are relative to the profile's `endpoint`, so set `endpoint` to `https://<host>/api/v1`.
+
+| Upstream API (spec file) | Status here | Notes |
+|---|---|---|
+| List Shares (`SHARES.md`) | Implemented | Returns one page; `maxResults` and `pageToken` are accepted and ignored |
+| Get Share (`SHARES.md`) | Implemented | Returns `name` and `comment` only (`id`, `displayName`, `properties` are optional in the spec) |
+| List Schemas in a Share (`SCHEMAS.md`) | Implemented | One page, no `nextPageToken` |
+| List All Volumes, List Volumes in a Schema, Get Volume (`VOLUMES.md`) | Implemented | `shareId` (optional in the spec) is not returned |
+| Generate Temporary Volume Credentials (`VOLUMES.md`) | Implemented for AWS credentials | Azure SAS, GCP OAuth token and R2 credentials are not issued |
+| Tables, Iceberg REST catalog, other asset types | Not implemented | Out of scope for this server |
+
+Checked against the upstream Python client at upstream commit `59cfab5` (pull request #311, discovery only), run locally against this
+server with the example registry and no AWS calls. `list_shares`, `get_share`, `list_schemas`, `list_all_assets` and `list_assets`
+for volumes, and `get_asset` for a volume all succeeded. Credential vending through the upstream client was not run: the Python
+credential client (upstream pull request #313) was not merged at that commit, and the live STS call needs the deployed vending role.
+The upstream client API is documented as unreleased, so re-check after it changes.
 
 ## Configuration
 
