@@ -219,8 +219,23 @@ other asset types. Paths are relative to the profile's `endpoint`, so set `endpo
 Checked against the upstream Python client at upstream commit `59cfab5` (pull request #311, discovery only), run locally against this
 server with the example registry and no AWS calls. `list_shares`, `get_share`, `list_schemas`, `list_all_assets` and `list_assets`
 for volumes, and `get_asset` for a volume all succeeded. Credential vending through the upstream client was not run: the Python
-credential client (upstream pull request #313) was not merged at that commit, and the live STS call needs the deployed vending role.
+credential client (upstream pull request #313) was not merged at that commit.
 The upstream client API is documented as unreleased, so re-check after it changes.
+
+Live check (2026-12-31, ap-northeast-1, one run): the server with this change and the slash fix ran on Lambda against a new FSx for ONTAP
+S3 Access Point on a 1 GB test volume (UNIX identity, since removed). The volume was registered as `s3://<alias>/vol1`, without a trailing
+slash. The upstream client's `get_share`, `list_schemas` and volume listing succeeded against the Function URL. Credentials
+requested with a plain HTTP POST then behaved as follows:
+
+| Request with the vended credentials | Result |
+|---|---|
+| `GetObject` `vol1/a.txt`, `vol1/sub/b.txt` | Allowed |
+| `ListObjectsV2` with prefix `vol1/` | Allowed |
+| `GetObject` `vol10/secret.txt` | `AccessDenied` |
+| `ListObjectsV2` with prefix `vol10/` | `AccessDenied` |
+| `PutObject` `vol1/new.txt` | `AccessDenied` |
+
+This shows the scope stops at the slash on a live access point alias. It does not cover a Windows-type identity, other prefix depths, or load.
 
 ## Configuration
 
