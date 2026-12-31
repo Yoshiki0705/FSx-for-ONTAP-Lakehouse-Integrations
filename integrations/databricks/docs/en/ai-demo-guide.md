@@ -8,7 +8,7 @@ This guide documents analytics and AI/ML capabilities and their current status w
 
 > **Important**: Unity Catalog session policy currently blocks table creation and subdirectory listing on FSx for ONTAP S3 Access Points. The scenarios below document what works today (driver-only PoC), what's blocked, and what would be possible once the platform boundary is resolved.
 
-> **Note (2026-08-12)**: The `access_point` field is not in current documentation and S3 AP paths are not supported by UC External Locations. The observations below document side-effect behavior, not a supported code path.
+> **Note (2026-08-12)**: The `access_point` field is not in current documentation, and reads through a UC External Location on an S3 AP are denied (BLK-001). The observations below document behavior of operations that do not go through the denied path, not a supported code path.
 
 ## Prerequisites
 

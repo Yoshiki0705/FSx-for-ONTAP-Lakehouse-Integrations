@@ -269,7 +269,7 @@ GROUP BY checksum HAVING COUNT(*) > 1;
 ### AI パス: Mosaic AI（Vision）、Vector Search（RAG）、Model Serving（Whisper）
 
 ### 制約
-- UC Volume は S3 バックエンドが必要（FSx for ONTAP S3 AP を直接登録できない）
+- UC Volume は S3 バックエンドが必要（FSx for ONTAP S3 AP 上に External Volume は作成できるが、読み取りが拒否される。BLK-001）
 - UC Row Filter / Column Mask は外部エンジンには適用されない
 - 外部エンジンのガバナンスには Lake Formation が必要
 

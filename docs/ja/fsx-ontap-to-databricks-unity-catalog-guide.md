@@ -17,7 +17,7 @@
 | 結論 | 詳細 |
 |------|------|
 | ✅ 利用可能 | 複数の経路で FSx for ONTAP データを UC ガバナンス下に取り込み可能 |
-| ❌ ゼロコピー直接接続は非対応 | UC External Location は S3 AP / ONTAP S3 / NFS マウントを**非サポート** |
+| ❌ ゼロコピーの直接接続は現状では動作しない | S3 Access Points では UC External Location の登録は成功するが、読み取りは拒否される（2026-08-12 実測）。ONTAP S3 は UC のストレージとして文書化されていない。NFS マウントは、検証した環境で Databricks のコンピュートからブロックされた |
 | ✅ 推奨パスあり | DataSync → S3 → UC テーブル、Kafka → Structured Streaming → UC Delta |
 | ⚠️ DAIS 2026 新機能は直接解決しない | OpenSharing は共有プロトコルであり、ストレージ接続ではない |
 
@@ -95,33 +95,33 @@ FSx for ONTAP データを OpenSharing で共有するには:
 
 ### Q4: FSx for ONTAP の S3 Access Point を UC External Location に登録できないの？
 
-**A: 2026 年 5 月時点で、Databricks は S3 Access Point を UC External Location として正式にサポートしていません。**
+**A: 登録はできますが、そこを通した読み取りは拒否されます。Databricks の文書は、Unity Catalog のストレージとして S3 バケット、Cloudflare R2、DBFS ルートを挙げており、S3 Access Points には言及していません（2026-12-31 確認）。**
 
 検証結果（本リポジトリ、2026-08-12 再測定）:
-- `access_point` フィールドは GA リリースされておらず、ドキュメントからも削除済み
+- S3 Access Point のエイリアスに対して、ストレージ credential、External Location、External Volume は作成できる。読み取りは、Unity Catalog が払い出すセッションポリシーによって拒否される（BLK-001。2026-08-12 にネイティブ S3 を対照として実測。以降は再測定していない）
+- `access_point` フィールドは現行の Databricks ドキュメントに存在しない（2026-12-31 確認）。かつて提供されたかどうかは確定していない
 - 一部動作（トップレベルのファイル一覧、明示パスのファイル読み取り）は、拒否される経路を通っていないために成功しています（2026-08-12 実測）
 - CREATE TABLE、サブディレクトリ一覧は `AccessDenied` / `UC_CLOUD_STORAGE_ACCESS_FAILURE`
 
 ### Q5: ONTAP S3（S3 互換エンドポイント）を UC に登録できないの？
 
-**A: UC External Location は以下のみをサポートしています:**
+**A: Databricks on AWS が文書化している Unity Catalog のストレージは次のとおりです（2026-12-31 確認）:**
 
 | サポート対象 | ステータス |
 |-------------|-----------|
-| Amazon S3（ネイティブ） | ✅ |
-| Azure Data Lake Storage Gen2 | ✅ |
-| Google Cloud Storage | ✅ |
-| Cloudflare R2 | ✅ |
-| S3 互換エンドポイント（MinIO, ONTAP S3 等） | ❌ 非サポート |
+| AWS S3 バケット | ✅ 文書化あり |
+| Cloudflare R2 バケット | ✅ 文書化あり（主に OpenSharing 用途） |
+| DBFS ルート | レガシー |
+| S3 互換エンドポイント（MinIO, ONTAP S3 等） | 文書に記載なし。本リポジトリでは対照を置いた登録テストをしていない |
 
-ONTAP S3 は S3 API 互換ですが、UC のセッションポリシー生成ロジックが標準 S3 バケットのみを前提としているため、S3 互換エンドポイントは認識されません。
+ONTAP S3 は S3 API 互換ですが、文書に載っている選択肢ではありません。S3 Access Points で実測した失敗はバケット形式のセッションポリシー（BLK-001）によるもので、同じ仕組みが ONTAP S3 にも当てはまるかは試していません。
 
 ### Q6: Volumes コネクタ（OpenSharing）で非構造化データを共有できないの？
 
 **A: 2026 年 6 月時点で、Volumes コネクタは OpenSharing の Agent Asset type として設計されていますが、FSx for ONTAP を直接 Volume として登録する機能は提供されていません。**
 
 UC Volume の要件:
-- External Volume → UC External Location が必要（S3 AP 非対応のためブロック）
+- External Volume → UC External Location が必要（S3 AP では読み取りが拒否される）
 - Managed Volume → Databricks 管理の S3 ストレージ（FSx for ONTAP ではない）
 
 ---
@@ -159,12 +159,12 @@ FSx for ONTAP S3 AP に対する接続能力の差異:
 ```
 FSx for ONTAP
   │
-  ├─── S3 Access Point ───┬── UC External Location ──── ❌ 非サポート
+  ├─── S3 Access Point ───┬── UC External Location ──── ⚠ 登録可・読み取り不可
   │                       ├── Athena / EMR / Glue ───── ✅ 動作
   │                       ├── Bedrock KB ────────────── ✅ 動作（公式チュートリアル）
   │                       └── Snowflake External Table ─ ✅ 動作
   │
-  ├─── ONTAP S3 ──────────── UC External Location ──── ❌ S3 互換非サポート
+  ├─── ONTAP S3 ──────────── UC External Location ──── — 文書になし・未検証
   │
   ├─── NFS ───────────────┬── Databricks NFS mount ─── ❌ seccomp ブロック
   │                       ├── DataSync → S3 → UC ───── ✅ 検証済み（推奨）
@@ -570,7 +570,7 @@ SELECT * FROM uc_delta.catalog.schema.sensor_data LIMIT 10;
 | パス | ステータス | 検証日 | エビデンス |
 |------|-----------|--------|-----------|
 | S3 AP → UC External Location | ⚠️ **登録は成功・読み取りは拒否** | 2026-08-12 | 自環境で実測（ネイティブ S3 のコントロール付き） |
-| ONTAP S3 → UC External Location | ❌ **非サポート確認** | 2026-05 | 02_research_findings.md |
+| ONTAP S3 → UC External Location | — **UC のストレージとして文書化されておらず、対照を置いた登録テストもしていない** | 2026-12-31 | Databricks ドキュメント |
 | NFS mount from Databricks | ❌ **ブロック** | 2026-05 | seccomp 制限 |
 | DataSync → S3 → UC | ✅ **検証済み** | 2026-05 | datasync-to-s3-guide.md |
 | Kafka → Structured Streaming → UC | ✅ **設計検証済み** | 2026-06 | [kafka-clickhouse-unity-catalog-connectivity.md](./kafka-clickhouse-unity-catalog-connectivity.md) |
@@ -966,7 +966,7 @@ FSx for ONTAP 上のデータを Databricks AI/ML 機能で活用する経路:
 
 | 項目 | ステータス | 解除条件 |
 |------|-----------|---------|
-| UC External Location S3 AP 対応 | ❌ 非対応（feature request 提出済み） | Databricks のプラットフォーム開発 |
+| S3 AP 上の UC External Location の読み取り | ❌ 登録可・読み取り不可（BLK-001。feature request 提出済み） | Databricks のプラットフォーム開発 |
 | UC Foreign Iceberg × S3 Tables | ❌ ブロック確認（2026-06-21） | `iceberg_rest` type 非対応 + S3 Tables EL 登録不可。Databricks へ照会し回答待ち |
 | OpenSharing Volumes コネクタ | 🔲 設計段階 | Databricks 開発 + FSx for ONTAP 対応 |
 | Lakebase × FSx for ONTAP | ⚠️ Lakebase ap-northeast-1 非対応 | Databricks リージョン拡大 |

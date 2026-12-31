@@ -17,7 +17,7 @@
 | Conclusion | Detail |
 |-----------|--------|
 | ✅ Usable | Multiple paths exist to bring FSx for ONTAP data under UC governance |
-| ❌ Zero-copy direct connection not supported | UC External Location does **not support** S3 AP / ONTAP S3 / NFS mount |
+| ❌ Zero-copy direct connection does not work today | On an S3 Access Point, UC External Location registration succeeds but reads are denied (measured 2026-08-12). ONTAP S3 is not a documented UC storage option. NFS mounts from Databricks compute were blocked in the tested environment |
 | ✅ Recommended paths available | DataSync → S3 → UC tables, Kafka → Structured Streaming → UC Delta |
 | ⚠️ DAIS 2026 features do not directly resolve this | OpenSharing is a sharing protocol, not a storage connector |
 
@@ -95,33 +95,33 @@ Alternatively, an independent OpenSharing provider server (such as the reference
 
 ### Q4: Can't I register FSx for ONTAP S3 Access Points as a UC External Location?
 
-**A: As of May 2026, Databricks does not officially support S3 Access Points for UC External Locations.**
+**A: You can register one, but reads through it are denied. Databricks' documentation lists S3 buckets, Cloudflare R2 and DBFS root as Unity Catalog storage options and does not mention S3 Access Points (checked 2026-12-31).**
 
 Verification results (this repository, re-measured 2026-08-12):
-- The `access_point` field was never GA-released and has been removed from documentation
-- Partial operations (top-level listing, explicit file reads) are "a side effect of incomplete internal handling: the listing that succeeds does not go through the denied path (measured here 2026-08-12)
+- The storage credential, External Location and External Volume on an S3 Access Point alias are created; the read is denied by the session policy Unity Catalog vends (BLK-001; measured 2026-08-12 with a native-S3 control; not re-measured since)
+- The `access_point` field is not in current Databricks documentation (checked 2026-12-31); whether it was ever released is not established
+- Partial operations (top-level listing, explicit file reads) succeed because they do not go through the denied path (measured here 2026-08-12)
 - CREATE TABLE, subdirectory listing return `AccessDenied` / `UC_CLOUD_STORAGE_ACCESS_FAILURE`
 
 ### Q5: Can't ONTAP S3 (S3-compatible endpoint) be registered with UC?
 
-**A: UC External Location supports only the following:**
+**A: Databricks on AWS documents these Unity Catalog storage options (checked 2026-12-31):**
 
 | Supported Storage | Status |
 |-------------------|--------|
-| Amazon S3 (native) | ✅ |
-| Azure Data Lake Storage Gen2 | ✅ |
-| Google Cloud Storage | ✅ |
-| Cloudflare R2 | ✅ |
-| S3-compatible endpoints (MinIO, ONTAP S3, etc.) | ❌ Not supported |
+| AWS S3 buckets | ✅ Documented |
+| Cloudflare R2 buckets | ✅ Documented (intended mainly for OpenSharing) |
+| DBFS root | Legacy |
+| S3-compatible endpoints (MinIO, ONTAP S3, etc.) | Not listed in the documentation. Not registered with a control in this repository |
 
-ONTAP S3 is S3 API-compatible, but UC's session policy generation logic only handles standard S3 bucket ARNs.
+ONTAP S3 is S3 API-compatible but is not a listed option. For S3 Access Points the measured failure is a bucket-form session policy (BLK-001); whether the same mechanism applies to ONTAP S3 was not tested.
 
 ### Q6: Can't the Volumes connector (OpenSharing) share unstructured data?
 
 **A: As of June 2026, while the Volumes connector is designed as an OpenSharing Agent Asset type, there is no capability to register FSx for ONTAP directly as a UC Volume.**
 
 UC Volume requirements:
-- External Volume → requires UC External Location (blocked for S3 AP)
+- External Volume → requires UC External Location (reads denied on S3 AP)
 - Managed Volume → Databricks-managed S3 storage (not FSx for ONTAP)
 
 ---
@@ -159,12 +159,12 @@ Connectivity differences for FSx for ONTAP S3 AP:
 ```
 FSx for ONTAP
   │
-  ├─── S3 Access Point ───┬── UC External Location ──── ❌ Not supported
+  ├─── S3 Access Point ───┬── UC External Location ──── ⚠ Registers, reads denied
   │                       ├── Athena / EMR / Glue ───── ✅ Works
   │                       ├── Bedrock KB ────────────── ✅ Works (official tutorial)
   │                       └── Snowflake External Table ─ ✅ Works
   │
-  ├─── ONTAP S3 ──────────── UC External Location ──── ❌ S3-compatible not supported
+  ├─── ONTAP S3 ──────────── UC External Location ──── — Not documented, not tested
   │
   ├─── NFS ───────────────┬── Databricks NFS mount ─── ❌ seccomp blocked
   │                       ├── DataSync → S3 → UC ───── ✅ Verified (recommended)
@@ -572,7 +572,7 @@ SELECT * FROM uc_delta.catalog.schema.sensor_data LIMIT 10;
 | Path | Status | Date | Evidence |
 |------|--------|------|----------|
 | S3 AP → UC External Location | ⚠️ **Registers; reads denied** | 2026-08-12 | measured here, native-S3 control |
-| ONTAP S3 → UC External Location | ❌ **Not supported confirmed** | 2026-05 | 02_research_findings.md |
+| ONTAP S3 → UC External Location | — **Not a documented UC storage option; no registration test with a control** | 2026-12-31 | Databricks documentation |
 | NFS mount from Databricks | ❌ **Blocked** | 2026-05 | seccomp restriction |
 | DataSync → S3 → UC | ✅ **Verified** | 2026-05 | datasync-to-s3-guide.md |
 | Kafka → Structured Streaming → UC | ✅ **Design verified** | 2026-06 | [kafka-clickhouse-unity-catalog-connectivity.md](./kafka-clickhouse-unity-catalog-connectivity.md) |
@@ -968,7 +968,7 @@ Paths for using FSx for ONTAP data with Databricks AI/ML features :
 
 | Item | Status | Unblocking Condition |
 |------|--------|---------------------|
-| UC External Location S3 AP support | ❌ Not supported (feature request filed) | Databricks platform development |
+| UC External Location reads on S3 AP | ❌ Registers, reads denied (BLK-001; feature request filed) | Databricks platform development |
 | UC Foreign Iceberg × S3 Tables | ❌ Blocked confirmed (2026-06-21) | `iceberg_rest` type not supported + S3 Tables EL registration fails. Awaiting Databricks Support |
 | OpenSharing Volumes connector | 🔲 Design phase | Databricks development + FSx for ONTAP support |
 | Lakebase × FSx for ONTAP | ⚠️ Lakebase not in ap-northeast-1 | Databricks region expansion |
