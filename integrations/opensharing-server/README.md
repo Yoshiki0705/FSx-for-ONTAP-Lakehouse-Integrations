@@ -4,9 +4,9 @@
 
 ## Why This Exists
 
-The OpenSharing specification (Linux Foundation, June 2026) defines a Volumes API for sharing unstructured file collections via temporary cloud credentials. As of June 2026, **no open-source server implements this API**. The only available implementation is built into the Databricks platform.
+The OpenSharing specification (Linux Foundation, June 2026) defines a Volumes API for sharing unstructured file collections via temporary cloud credentials. When this server was written (June 2026), no open-source server implemented that API and the only implementation was built into the Databricks platform. That has changed: the upstream OpenSharing project's own reference server (Java) now serves volumes (upstream pull requests #228 and #229, merged December 2026), and upstream is adding Java and Python volume clients. This repository has not evaluated the upstream server.
 
-This reference server fills the gap: a standalone, vendor-neutral server that any storage operator can run to share data via the OpenSharing protocol.
+This server is a smaller, separate implementation for one situation: a Python (FastAPI) server that runs on AWS Lambda and vends prefix-scoped STS credentials for S3-compatible backends, including FSx for ONTAP S3 Access Points. Use it as a worked example of the S3 Access Points credential-scoping pattern, or as a starting point. It serves volumes only; if you need tables, a persistent catalog or the upstream feature set, start from the upstream server.
 
 ## What It Does
 
