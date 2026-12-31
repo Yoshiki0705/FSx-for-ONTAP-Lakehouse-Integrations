@@ -13,10 +13,17 @@ logger = logging.getLogger(__name__)
 
 
 def _parse_s3_location(storage_location: str) -> tuple[str, str]:
-    """Parse s3://bucket-or-alias/prefix/ into (bucket_or_alias, prefix)."""
+    """Parse s3://bucket-or-alias/prefix/ into (bucket_or_alias, prefix).
+
+    The prefix always ends at a ``/`` (or is empty for the bucket root). VOLUMES.md requires the
+    credential scope to end at a slash, so ``s3://bucket/vol1`` must not reach ``s3://bucket/vol10/``.
+    A registry entry written without the trailing slash is therefore scoped as ``vol1/``.
+    """
     parsed = urlparse(storage_location)
     bucket = parsed.netloc
     prefix = parsed.path.lstrip("/")
+    if prefix and not prefix.endswith("/"):
+        prefix += "/"
     return bucket, prefix
 
 
