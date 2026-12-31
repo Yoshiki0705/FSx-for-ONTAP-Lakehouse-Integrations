@@ -73,13 +73,15 @@ FSx for ONTAP → DataSync → S3 → Unity Catalog (Delta tables)
 - Used when the platform cannot directly consume S3 AP ARN
 - Adds latency (sync interval) but enables full platform features
 
-### Pattern E: OpenSharing (Zero-Copy Governed Access) — Under Analysis
+### Pattern E: OpenSharing (Zero-Copy Governed Access) — Provider Side Verified, Native Recipient Not Verified
 
 ```
 FSx for ONTAP → OpenSharing Server → Catalog → Lakehouse Compute
 ```
 
-- Presigned-URL sharing model may bypass S3 AP ARN limitations
+- Provider side verified: an OpenSharing server vends prefix-scoped STS credentials (directory access) and a recipient reads the FSx for ONTAP S3 Access Points directly with them. Presigned URLs also worked but are the fallback ([details](opensharing-integration-analysis.md))
+- Not verified: whether a Unity Catalog recipient consumes a share backed by FSx for ONTAP S3 Access Points natively
+- Reference server: [opensharing-server](../../integrations/opensharing-server/README.md)
 - See [OpenSharing Integration Analysis](opensharing-integration-analysis.md)
 
 ---

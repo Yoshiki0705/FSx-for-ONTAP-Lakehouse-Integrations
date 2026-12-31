@@ -85,7 +85,7 @@
 | 制約 | 影響 | 回避策 |
 |---|---|---|
 | 条件付き書き込み非対応 (If-None-Match) | Delta Lake はコミットできない（HTTP 501）。Iceberg は Glue Data Catalog のポインタでコミットされ、Athena で小さなテーブルに書けた。Hudi は未検証 | Delta: FSx for ONTAP から読み取り、S3 に書き込み。Iceberg: Athena と Glue Data Catalog を使う。[互換性マトリクス](docs/ja/compatibility-matrix.md)を参照 |
-| Databricks セッションポリシーが S3 AP ARN を拒否 | Unity Catalog External Location がブロック | DataSync → S3、または OpenSharing（分析中） |
+| Databricks セッションポリシーが S3 AP ARN を拒否 | Unity Catalog External Location がブロック | DataSync → S3、または OpenSharing（provider 側は検証済み、Unity Catalog のネイティブ recipient は未検証） |
 | 同一リージョン要件 | 分析エンジンと FSx for ONTAP を同一リージョンに配置 | [リージョン設計ガイド](docs/ja/region-design-guide.md) |
 | ONTAP S3 object-store-server と S3 AP の競合 | 同一 SVM に共存不可 | 別 SVM を使用 |
 | AD 参加済み SVM の S3 AP は DC 接続が必須 | AD 不通時にデータ操作が失敗 | [AD 統合メモ](docs/en/fsx-ontap-s3ap-networking.md) |

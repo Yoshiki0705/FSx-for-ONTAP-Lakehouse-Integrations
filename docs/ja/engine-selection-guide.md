@@ -73,13 +73,15 @@ FSx for ONTAP → DataSync → S3 → Unity Catalog (Delta テーブル)
 - プラットフォームが S3 AP ARN を直接利用できない場合に使用
 - レイテンシ追加（同期間隔）だがフルプラットフォーム機能が利用可能
 
-### パターン E: OpenSharing（ゼロコピーガバナンスアクセス）— 分析中
+### パターン E: OpenSharing（ゼロコピーガバナンスアクセス）— provider 側は検証済み、ネイティブ recipient は未検証
 
 ```
 FSx for ONTAP → OpenSharing Server → Catalog → Lakehouse Compute
 ```
 
-- Presigned-URL 共有モデルが S3 AP ARN 制限をバイパスする可能性
+- provider 側は検証済み: OpenSharing サーバーが prefix 単位に絞った STS credential（ディレクトリアクセス）を発行し、recipient はその credential で FSx for ONTAP の S3 Access Points を直接読める。Presigned URL も動作したが、補助の経路（[詳細](opensharing-integration-analysis.md)）
+- 未検証: FSx for ONTAP の S3 Access Points を裏にした share を、Unity Catalog の recipient がネイティブに消費できるか
+- リファレンスサーバー: [opensharing-server](../../integrations/opensharing-server/README.md)
 - [OpenSharing 統合分析](opensharing-integration-analysis.md) を参照
 
 ---

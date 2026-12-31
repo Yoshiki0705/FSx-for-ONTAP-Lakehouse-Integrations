@@ -248,7 +248,7 @@ A lightweight OSS reference server implementing the OpenSharing Volumes API has 
 
 - **Location**: [`integrations/opensharing-server/`](../../integrations/opensharing-server/)
 - **Scope**: Volumes API (credential vending for unstructured data)
-- **Tests**: 12/12 PASS (API contract + E2E against FSx for ONTAP S3 AP)
+- **Tests**: 12/12 passed on 2026-06-29 (API contract + E2E against FSx for ONTAP S3 AP). Unit tests for the credential scope and the share and schema endpoints were added later; a one-off Lambda run on 2026-12-31 re-checked the scope against an FSx for ONTAP S3 Access Points alias (see the server README)
 - **Key finding**: S3 AP ARN format requires specific IAM policy patterns (`arn:aws:s3:*:*:accesspoint/*/object/<prefix>*`) — standard bucket ARN patterns fail
 
 This implementation documents the S3 Access Point-specific IAM policy patterns discovered during validation and may be useful as a reference for other implementors targeting S3-compatible backends.

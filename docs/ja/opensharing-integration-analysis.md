@@ -247,7 +247,7 @@ OpenSharing Volumes API の軽量 OSS 参照実装を開発し、本環境の FS
 
 - **場所**: [`integrations/opensharing-server/`](../../integrations/opensharing-server/)
 - **スコープ**: Volumes API（非構造化データの credential vending）
-- **テスト**: 12/12 PASS（API コントラクト + E2E FSx for ONTAP S3 AP）
+- **テスト**: 2026-06-29 に 12/12 が通過（API コントラクト + E2E FSx for ONTAP S3 AP）。credential のスコープと share・schema エンドポイントの単体テストは後から追加した。2026-12-31 に、Lambda 上で FSx for ONTAP S3 Access Points のエイリアスに対してスコープを 1 回再確認した（サーバーの README を参照）
 - **重要な発見**: S3 AP の ARN 形式には特定の IAM ポリシーパターン（`arn:aws:s3:*:*:accesspoint/*/object/<prefix>*`）が必要 — 標準バケット ARN パターンでは失敗
 
 本実装は検証中に発見した S3 Access Point 固有の IAM ポリシーパターンを文書化しており、S3 互換バックエンドを対象とする他の実装者の参考となりうる。
