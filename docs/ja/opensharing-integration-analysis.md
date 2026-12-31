@@ -254,7 +254,7 @@ OpenSharing Volumes API の軽量 OSS 参照実装を開発し、本環境の FS
 
 **上流での対応（2026-12-31）**: ARN の発見は、文書化の提案つきで OpenSharing の issue #6 として上流に報告した。メンテナーの見解は、volume の ARN と IAM ロールはカタログの持ち物で、OpenSharing が知るのは `storageLocation` と名前だけなので、文書の問題として扱う、というものだった。上流 `main` の `CREDENTIALS.md` には「Scoping AWS credentials to an S3 Access Point」の節が入っており、issue #6 は PR #240 と同じ 2026-12-21 にクローズされた。この点について、本リポジトリから上流へ出す追加の変更はない。
 
-Reference Server のセッションポリシーと、仕様の credential 規則の比較（`src/credentials.py` と `config/volumes.example.yaml` を読んだ結果。新しい仕様文では再実行していない）:
+Reference Server のセッションポリシーと、仕様の credential 規則の比較（`src/credentials.py` と `config/volumes.example.yaml` を読んだ結果。「スコープは `/` で終わる」の行は、2026-12-31 に実際の FSx for ONTAP S3 Access Points のエイリアスで 1 回実行しており、結果は[サーバーの README](../../integrations/opensharing-server/README.md)にある）:
 
 | 仕様の規則 | Reference Server | 備考 |
 |-----------|------------------|------|

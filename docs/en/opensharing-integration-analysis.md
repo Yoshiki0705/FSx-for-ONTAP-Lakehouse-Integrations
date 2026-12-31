@@ -255,7 +255,7 @@ This implementation documents the S3 Access Point-specific IAM policy patterns d
 
 **Upstream follow-up (2026-12-31)**: The ARN finding was reported upstream as OpenSharing issue #6 with a suggestion to document it. The maintainers' position is that the volume ARN and IAM role belong to the catalog (OpenSharing only knows the `storageLocation` and the name), so this is a documentation matter. `CREDENTIALS.md` on the upstream `main` branch now contains the "Scoping AWS credentials to an S3 Access Point" section, and issue #6 was closed on 2026-12-21 together with PR #240. No further upstream change is planned from this repository for that point.
 
-How the reference server's session policy compares with the specified credential rules (from reading `src/credentials.py` and `config/volumes.example.yaml`; not re-run against the new spec text):
+How the reference server's session policy compares with the specified credential rules (from reading `src/credentials.py` and `config/volumes.example.yaml`; the scope-ends-at-a-slash row was also run once on a live FSx for ONTAP S3 Access Points alias on 2026-12-31, with the results in the [server README](../../integrations/opensharing-server/README.md)):
 
 | Spec rule | Reference server | Note |
 |-----------|------------------|------|
