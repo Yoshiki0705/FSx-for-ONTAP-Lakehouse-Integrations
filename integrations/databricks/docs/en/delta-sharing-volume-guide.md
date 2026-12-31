@@ -484,7 +484,7 @@ FROM read_files(
 
 **UC Volumes are the "zero-transformation" path for unstructured data** — files remain in their original format, governed by UC, and accessible via SQL (`read_files`), Python (`dbutils.fs`), and AI functions (`ai_query`, `ai_parse_document`).
 
-The blocker for FSx for ONTAP is not the file format — it's that **UC cannot register FSx for ONTAP S3 AP as a storage location**. Once that is resolved (Databricks feature development), files on FSx for ONTAP could be accessed directly through UC Volumes without any format conversion.
+The blocker for FSx for ONTAP is not the file format — it's that **reads through a UC External Location on an FSx for ONTAP S3 AP are denied** (registration succeeds; BLK-001, measured 2026-08-12). Once that is resolved (Databricks feature development), files on FSx for ONTAP could be accessed directly through UC Volumes without any format conversion.
 
 ### Rendering & Viewing Unstructured Files in Databricks
 

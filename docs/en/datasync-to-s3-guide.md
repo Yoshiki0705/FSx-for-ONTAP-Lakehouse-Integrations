@@ -250,7 +250,7 @@ FSx for ONTAP → DataSync → S3 (raw zone)
 
 DataSync is the **bridge from enterprise file data to AI-ready data products** when the consuming platform requires standard S3 storage:
 
-- Databricks Unity Catalog requires data in standard S3 buckets (FSx for ONTAP S3 AP not supported by UC)
+- Databricks Unity Catalog requires data in standard S3 buckets (reads through a UC External Location on an FSx for ONTAP S3 AP are denied; BLK-001)
 - Delta Lake / Iceberg / Hudi table format writes require standard S3 (conditional writes not supported on FSx for ONTAP S3 AP)
 - You need AUTO_REFRESH / Snowpipe (S3 Event Notifications not available on FSx for ONTAP S3 AP)
 - You need a governed copy of FSx for ONTAP data in S3 for downstream AI/ML consumption
