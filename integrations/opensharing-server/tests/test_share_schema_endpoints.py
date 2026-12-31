@@ -44,8 +44,8 @@ async def client(tmp_path, monkeypatch):
         yield c
 
 
-def _auth(token="token-factory"):
-    return {"Authorization": f"Bearer {token}"}
+def _auth(holder="factory"):
+    return {"Authorization": f"Bearer token-{holder}"}
 
 
 async def test_get_share(client):
@@ -79,7 +79,7 @@ async def test_requires_a_valid_token(client, path):
 
 @pytest.mark.parametrize("path", ["/api/v1/shares/factory", "/api/v1/shares/factory/schemas"])
 async def test_forbidden_for_a_share_the_token_does_not_grant(client, path):
-    assert (await client.get(path, headers=_auth("token-none"))).status_code == 403
+    assert (await client.get(path, headers=_auth("none"))).status_code == 403
 
 
 @pytest.mark.parametrize("path", ["/api/v1/shares/ghost", "/api/v1/shares/ghost/schemas"])
