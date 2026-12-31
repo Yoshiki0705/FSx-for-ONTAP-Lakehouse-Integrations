@@ -210,6 +210,36 @@ async def list_shares(
     return {"items": items}
 
 
+@app.get("/api/v1/shares/{share}")
+async def get_share(
+    share: str,
+    authorization: str | None = Header(default=None),
+):
+    """Get Share (SHARES.md): metadata of one share the recipient may access."""
+    recipient = _authenticate(authorization)
+    _authorize_share(recipient, share)
+    share_config = get_config().find_share(share)
+    if not share_config:
+        raise HTTPException(status_code=404, detail={"errorCode": "NOT_FOUND", "message": f"Share '{share}' not found"})
+    return {"share": {"name": share_config.name, "comment": share_config.comment}}
+
+
+@app.get("/api/v1/shares/{share}/schemas")
+async def list_schemas(
+    share: str,
+    authorization: str | None = Header(default=None),
+    maxResults: int | None = Query(default=None),
+    pageToken: str | None = Query(default=None),
+):
+    """List Schemas in a Share (SCHEMAS.md). Returns every schema in one page; no nextPageToken."""
+    recipient = _authenticate(authorization)
+    _authorize_share(recipient, share)
+    share_config = get_config().find_share(share)
+    if not share_config:
+        raise HTTPException(status_code=404, detail={"errorCode": "NOT_FOUND", "message": f"Share '{share}' not found"})
+    return {"items": [{"name": sc.name, "share": share_config.name} for sc in share_config.schemas]}
+
+
 # --- Volumes ---
 @app.get("/api/v1/shares/{share}/all-volumes")
 async def list_all_volumes(
