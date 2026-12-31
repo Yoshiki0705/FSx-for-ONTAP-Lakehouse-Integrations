@@ -183,6 +183,11 @@ This is required because S3 AP aliases are resolved to AP ARNs during IAM evalua
 Standard bucket ARN patterns (`arn:aws:s3:::<bucket>/<key>`) do **not** work with S3 Access Points.
 See [AWS docs: S3 AP aliases](https://docs.aws.amazon.com/AmazonS3/latest/userguide/access-points-alias.html).
 
+The credential scope ends at a `/`, as `VOLUMES.md` requires, so credentials for a volume at
+`s3://<alias>/vol1` do not reach `s3://<alias>/vol10/`. The server appends the slash when it builds the policy,
+so a `storage_location` written without one (`.../vol1`) is scoped as `vol1/`. The location returned to
+recipients in `storageLocation` is left as configured.
+
 ## API Endpoints (OpenSharing Volumes spec)
 
 | Method | Path | Description |
