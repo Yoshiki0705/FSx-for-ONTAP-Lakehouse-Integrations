@@ -75,7 +75,13 @@ The OpenSharing specification is published openly ([OpenSharing-IO/OpenSharing](
 
 **Credential vending**: For AWS, the server vends standard STS temporary credentials (`accessKeyId` + `secretAccessKey` + `sessionToken`) with an `expirationTime`. Azure (SAS), GCP (OAuth), and Cloudflare R2 are also defined. The AWS path aligns with the `GetObject` access already validated in this repository's prior work.
 
-**Volumes (unstructured) — proposal stage**: The `Volume` asset shares a directory `storageLocation` (e.g. `s3://bucket/path/`) and vends **STS credentials only** (no presigned-URL mode). This is the natural connection point for FSx for ONTAP unstructured payloads (images, video, documents) and links to the metadata-catalog work in this repository. The current connectors support tables first; volumes are in progress.
+**Volumes (unstructured) — specified (as of 2026-12-31)**: The `Volume` asset shares a directory `storageLocation` (e.g. `s3://bucket/path/`) and vends **STS credentials only** (no presigned-URL mode). `VOLUMES.md` was a proposal when this section was first written; the upstream change "Specify volume sharing" (PR #240, merged 2026-12-21) made it the specification. The credential rules for `temporary-volume-credentials` are:
+
+- **Scope**: read and list on the `storageLocation` and everything under it, no writes. The scope ends at a `/`, so credentials for `s3://bucket/vol1` do not reach `s3://bucket/vol10/`.
+- **Lifetime**: 1 hour or less is recommended. Credentials already issued stay valid until their own `expirationTime`, so removing a volume or a recipient takes effect for them when they expire.
+- **S3 Access Points**: `CREDENTIALS.md` has a section, "Scoping AWS credentials to an S3 Access Point", that names the access point ARN forms a session policy needs (see the reference server note below).
+
+This is the natural connection point for FSx for ONTAP unstructured payloads (images, video, documents) and links to the metadata-catalog work in this repository. The upstream repository's client work for volumes (discovery and credential clients in Java and Python) was open as pull requests when this was written; status is tracked upstream, not here.
 
 > These are specification-level facts. Whether each behaves as specified against an FSx for ONTAP backend (S3 Access Point or native ONTAP S3) is what the phased validation activity will establish.
 
@@ -247,6 +253,17 @@ A lightweight OSS reference server implementing the OpenSharing Volumes API has 
 
 This implementation documents the S3 Access Point-specific IAM policy patterns discovered during validation and may be useful as a reference for other implementors targeting S3-compatible backends.
 
+**Upstream follow-up (2026-12-31)**: The ARN finding was reported upstream as OpenSharing issue #6 with a suggestion to document it. The maintainers' position is that the volume ARN and IAM role belong to the catalog (OpenSharing only knows the `storageLocation` and the name), so this is a documentation matter. `CREDENTIALS.md` on the upstream `main` branch now contains the "Scoping AWS credentials to an S3 Access Point" section, and issue #6 was closed on 2026-12-21 together with PR #240. No further upstream change is planned from this repository for that point.
+
+How the reference server's session policy compares with the specified credential rules (from reading `src/credentials.py` and `config/volumes.example.yaml`; the scope-ends-at-a-slash row was also run once on a live FSx for ONTAP S3 Access Points alias on 2026-12-31, with the results in the [server README](../../integrations/opensharing-server/README.md)):
+
+| Spec rule | Reference server | Note |
+|-----------|------------------|------|
+| Read and list only, no writes | `s3:GetObject` and `s3:ListBucket` (plus `s3:GetObjectVersion` for standard buckets) | Matches |
+| Scope ends at a `/` | The policy uses `<prefix>*`. Before the follow-up fix, a registry `storage_location` without a trailing `/` was also matched against sibling prefixes such as `vol10`; the fix appends the `/` when the policy is built | The example registry entries already end with `/`. The fix is on `main` (pull request #222) |
+| Name the access point ARN | `arn:aws:s3:*:*:accesspoint/*/...` (any access point, any account and region) | Wider than naming one access point; the vending role's own permissions still bound it |
+| Lifetime 1 hour or less recommended | 900 seconds by default (`credential_duration_seconds`) | Within the recommendation |
+
 ## Path to UC Native Consumption
 
 The ultimate goal is **zero-copy, governed access**: FSx for ONTAP data consumed directly in Unity Catalog with full governance (lineage, tags, ABAC, column masks, row filters) — without staging to a separate S3 bucket.
@@ -255,7 +272,7 @@ The ultimate goal is **zero-copy, governed access**: FSx for ONTAP data consumed
 
 | Layer | Status | Evidence |
 |-------|--------|----------|
-| Protocol specification (Volumes) | ✅ Complete | [OpenSharing-IO/OpenSharing](https://github.com/OpenSharing-IO/OpenSharing) `spec/protocols/VOLUMES.md` |
+| Protocol specification (Volumes) | ✅ Complete (finalized upstream 2026-12-21, PR #240) | [OpenSharing-IO/OpenSharing](https://github.com/OpenSharing-IO/OpenSharing) `spec/protocols/VOLUMES.md` |
 | Provider server (FSx for ONTAP S3 AP) | ✅ Validated | This repository: 11 formats, prefix isolation, credential expiry |
 | UC Recipient — Tables (D2D) | ✅ GA | Databricks documentation |
 | UC Recipient — Volumes (D2D) | ✅ GA | `ALTER SHARE ADD VOLUME` supported |

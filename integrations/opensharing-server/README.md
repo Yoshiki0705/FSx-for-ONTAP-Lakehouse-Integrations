@@ -188,6 +188,10 @@ The credential scope ends at a `/`, as `VOLUMES.md` requires, so credentials for
 so a `storage_location` written without one (`.../vol1`) is scoped as `vol1/`. The location returned to
 recipients in `storageLocation` is left as configured.
 
+The upstream specification now documents the same point: see "Scoping AWS credentials to an S3 Access Point" in
+[`CREDENTIALS.md`](https://github.com/OpenSharing-IO/OpenSharing/blob/main/spec/protocols/CREDENTIALS.md)
+(this finding was reported as upstream issue #6, closed 2026-12-21).
+
 ## API Endpoints (OpenSharing Volumes spec)
 
 | Method | Path | Description |
