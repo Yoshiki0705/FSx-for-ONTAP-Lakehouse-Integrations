@@ -260,7 +260,7 @@ How the reference server's session policy compares with the specified credential
 | Spec rule | Reference server | Note |
 |-----------|------------------|------|
 | Read and list only, no writes | `s3:GetObject` and `s3:ListBucket` (plus `s3:GetObjectVersion` for standard buckets) | Matches |
-| Scope ends at a `/` | The policy uses `<prefix>*`. Before the follow-up fix, a registry `storage_location` without a trailing `/` was also matched against sibling prefixes such as `vol10`; the fix appends the `/` when the policy is built | The example registry entries already end with `/`. Applies to the server version that includes the fix (separate pull request) |
+| Scope ends at a `/` | The policy uses `<prefix>*`. Before the follow-up fix, a registry `storage_location` without a trailing `/` was also matched against sibling prefixes such as `vol10`; the fix appends the `/` when the policy is built | The example registry entries already end with `/`. The fix is on `main` (pull request #222) |
 | Name the access point ARN | `arn:aws:s3:*:*:accesspoint/*/...` (any access point, any account and region) | Wider than naming one access point; the vending role's own permissions still bound it |
 | Lifetime 1 hour or less recommended | 900 seconds by default (`credential_duration_seconds`) | Within the recommendation |
 
