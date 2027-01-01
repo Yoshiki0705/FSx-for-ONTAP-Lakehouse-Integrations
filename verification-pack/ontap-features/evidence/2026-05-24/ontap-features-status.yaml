@@ -53,6 +53,33 @@ flexclone:
     FlexClone requires ONTAP CLI/REST API access (not available via AWS FSx API).
     Would need SSH to FSx management endpoint or NetApp Console.
     Expected behavior: instant clone creation (copy-on-write, near-zero space).
+  update_2027_01_01: |
+    Addendum dated 2027-01-01. The text above is the record of 2026-05-24 and is left as written.
+    The three statements about the management route (the note above, the summary item 2,
+    and the future_verification item on the ONTAP REST API) describe the state on 2026-05-24.
+    They do not describe the state from 2026-11-23 onward.
+    Per the AWS announcement of 2026-11-23, snapshots, clones, and SnapMirror can be managed
+    from the Amazon FSx console, API, and CloudFormation.
+    Per the AWS documentation (read in full on 2027-01-01):
+    - The Amazon FSx CreateVolume API accepts OntapConfiguration.CloneConfiguration.
+      ParentVolumeId is required. SnapshotId is optional; if omitted, ONTAP creates a new
+      snapshot of the parent and clones from it. The AWS CLI and the CloudFormation resource
+      AWS::FSx::Volume (OntapConfiguration.CloneConfiguration) take the same settings.
+    - The parent is a FlexVol or FlexGroup volume on the same file system, and the clone is
+      created on the same SVM as the parent. While a clone exists, the parent volume and the
+      snapshot the clone was created from cannot be deleted (user guide, "Volume clones").
+    Observations recorded in another repository (Amazon FSx for NetApp ONTAP adoption
+    playbook; 2026-12-20, ap-northeast-1, first-generation SINGLE_AZ_1, not re-measured here):
+    a clone created through the API appeared in describe-volumes as CREATING within 1.4 seconds
+    of the request (6 runs). A clone created on the ONTAP side had not appeared after 1,177
+    seconds in one observation, or after 1,258 seconds in another.
+    Routes compared:
+    https://github.com/Yoshiki0705/FSx-for-ONTAP-Adoption-Playbook/blob/main/docs/ja/domains/data-protection/notes/flexclone-creation-routes-and-workloads.md
+    Measurement note:
+    https://github.com/Yoshiki0705/FSx-for-ONTAP-Adoption-Playbook/blob/main/docs/ja/domains/data-utilization/notes/a-console-clone-attaches-s3-access-points-in-minutes.md
+    Not tested in this repository: creating a clone through the Amazon FSx API, AWS CLI,
+    CloudFormation, or console. Reason: out of scope for this record. The tested: false value
+    above is unchanged.
 
 # Multi-Protocol Access
 multi_protocol:
