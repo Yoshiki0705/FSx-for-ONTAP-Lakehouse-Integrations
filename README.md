@@ -19,6 +19,8 @@
 | Understand what this is for, without jargon | [Business Guide](docs/en/quickstart-business-guide.md) | 5 min |
 | Choose the right engine for your use case | [Engine Selection Guide](docs/en/engine-selection-guide.md) | 10 min |
 | Design and operate DuckDB (Athena DuckDB engine, extension, Lambda) on an access point | [DuckDB Design and Operations](docs/en/duckdb-design-and-operations.md) | 20 min |
+| Compare AWS Context and Unity Catalog as catalogs | [AWS Context vs Unity Catalog](docs/en/aws-context-vs-unity-catalog.md) | 15 min |
+| See which FSx for ONTAP features each connection path uses | [Feature Utilization Map](docs/en/fsx-ontap-feature-utilization-map.md) | 10 min |
 | Compare architecture options & trade-offs | [Architecture Comparison](docs/adoption-guide/architecture-comparison.md) | 15 min |
 | Understand S3 AP directory design & performance | [S3 AP Design Considerations](docs/en/s3ap-design-considerations.md) | 15 min |
 | See every known constraint, grouped by originating layer | [Known Challenges by Layer](docs/en/known-challenges.md) | 15 min |
@@ -27,6 +29,7 @@
 | Check what ONTAP audit, FPolicy and CloudTrail record for access point operations, and who is responsible for what | [Governance and Compliance](docs/en/governance-and-compliance.md) | 15 min |
 | Operate it: rollback, Day 2 tasks, getting ONTAP audit logs to a SIEM | [Deployment Guide — Day 2 Operations](docs/en/deployment-guide.md#day-2-operations) | 15 min |
 | Distribute data with FlexCache / SnapMirror | [FlexCache/SnapMirror Considerations](docs/en/s3ap-flexcache-snapmirror-considerations.md) | 15 min |
+| Read files from Snowflake and write Iceberg tables (verified end to end) | [Snowflake Iceberg Setup](docs/en/snowflake-iceberg-setup.md) | 30 min |
 | Connect FSx for ONTAP → Databricks Unity Catalog | [UC Connection Guide](docs/en/fsx-ontap-to-databricks-unity-catalog-guide.md) | 30 min |
 | Govern unstructured data (images/video/docs) in a lakehouse | [Databricks FILE type Evaluation](docs/en/databricks-file-type-evaluation.md) | 20 min |
 | Estimate what a Databricks verification costs before running one | [Databricks Verification Environment and Cost](docs/en/databricks-verification-environment-cost.md) | 10 min |
