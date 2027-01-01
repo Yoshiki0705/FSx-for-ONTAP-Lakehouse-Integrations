@@ -172,7 +172,7 @@ External Stages, using them as the storage layer for External Tables and Iceberg
 | S3 Event Notifications | ❌ | Use FPolicy as alternative |
 | Object Versioning | ❌ | |
 
-> ℹ️ **Note**: AWS documentation states Pre-signed URLs are "Not supported," but testing confirms `GET_PRESIGNED_URL()` works correctly with FSx for ONTAP S3 AP.
+> ℹ️ **Note**: AWS's API support table lists `Presign` as Supported (read 2027-01-01; earlier versions said "Not supported"), and `GET_PRESIGNED_URL()` was confirmed working with FSx for ONTAP S3 AP.
 
 > ⚠️ **TO_FILE limitation**: Snowflake's `TO_FILE()` function (used by multimodal AI_COMPLETE/Vision AI) cannot resolve files on FSx for ONTAP S3 AP external stages. Workaround: `COPY FILES` to an unencrypted internal stage (SNOWFLAKE_SSE), then use `TO_FILE(BUILD_SCOPED_FILE_URL(@internal_stage, path))`.
 
@@ -481,7 +481,7 @@ cp params.example.json params.json  # Edit: set S3AccessPointArn
 The following limitations are observed when using FSx for ONTAP S3 AP as a Snowflake External Stage:
 
 1. **FSx for ONTAP S3 AP listing latency**: measured at 1.3-1.4x native S3 for up to 5,000 objects (2026-08-05) and 0.7x at 10,000 and 20,000 objects (2026-09-14), so listing is not a practical constraint at that scale. Behaviour above 20,000 objects per directory is unmeasured — consolidate files and partition the key space for large datasets. The earlier "tens of seconds to minutes" and "30-80x" claims did not reproduce ([evidence](../../verification-pack/s3ap-list-latency/evidence/2026-08-05/benchmark-result.yaml))
-2. **Pre-signed URL (FSx for ONTAP S3 AP limitation)**: AWS FSx for ONTAP S3 AP documentation states Pre-signed URLs are "Not supported," but Snowflake's `GET_PRESIGNED_URL()` function generates working download URLs in practice. Use at own risk as this is outside official FSx for ONTAP S3 AP support
+2. **Pre-signed URL**: AWS's API support table lists `Presign` as Supported (read 2027-01-01; earlier versions said "Not supported"), and Snowflake's `GET_PRESIGNED_URL()` generates working download URLs. The URL works until it expires with the signer's permissions, so control who can sign and the URL lifetime
 3. **S3 Event Notifications not supported (FSx for ONTAP S3 AP limitation)**: FSx for ONTAP S3 AP does not support S3 Event Notifications, so Snowpipe auto-ingest trigger is not possible (use FPolicy + Lambda as alternative)
 4. **Max upload size**: 50 GiB (Multipart Upload supported)
 5. **AUTO_REFRESH unavailable**: Depends on S3 Event Notifications which are not supported. Use manual `ALTER STAGE REFRESH` or schedule via Snowflake Task

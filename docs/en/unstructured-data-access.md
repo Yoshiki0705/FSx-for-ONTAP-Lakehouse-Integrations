@@ -229,8 +229,8 @@ CREATE OR REPLACE STAGE MEDIA_STAGE
 SELECT * FROM DIRECTORY(@MEDIA_STAGE);
 
 -- Generate pre-signed URL for external applications
--- NOTE: AWS docs state Presign is "Not supported", but testing confirms
--- GET_PRESIGNED_URL works with FSx for ONTAP S3 AP in practice.
+-- NOTE: AWS lists Presign as Supported (read 2027-01-01), and testing confirms
+-- GET_PRESIGNED_URL works with FSx for ONTAP S3 AP.
 SELECT GET_PRESIGNED_URL(@MEDIA_STAGE, 'images/photo001.jpg', 3600);
 
 -- OCR: Extract text from documents/images directly (no copy needed)

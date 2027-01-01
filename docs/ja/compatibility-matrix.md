@@ -22,7 +22,7 @@
 
 ### Q2: Presigned URL は使えるか？
 
-**A**: 技術的には動作します（クライアント側の署名計算であり、サーバーは通常のリクエストとして処理）。ただし AWS は公式に「非サポート」としており、安定性を保証していません。**本番環境では依存しないでください。**
+**A**: 使えます。AWS の [S3 access point のオブジェクト API 対応表](https://docs.aws.amazon.com/fsx/latest/ONTAPGuide/access-points-for-fsxn-object-api-support.html)は、FSx for ONTAP ボリュームに接続したアクセスポイントで `Presign` を **Supported** としています（2027-01-01 に読みました）。以前の版は「Not supported」でしたが、2026-05-22 の本リポジトリの検証では、当時から presigned GET が動作しました。署名はクライアント側の計算で、サーバーには対応済みの `GetObject` として届くためです。presigned URL は有効期限まで署名者の権限で使えるので、署名できる主体と URL の有効期限を管理してください。
 
 ### Q3: SnapMirror S3 の扱い
 
@@ -226,7 +226,7 @@ aws athena start-query-execution \
 | ListObjectsV2 レイテンシ | 2026-08-05 再測定: 10〜5,000 オブジェクトでネイティブ S3 比 **1.3〜1.4 倍**（5,000 件では 0.9 倍）。2026-09-14 に 10,000 件と 20,000 件へ拡張し、いずれも **0.7 倍**。フラット構造・ネスト構造とも同様で、当初の目標（100 ファイル未満で 1 秒未満、1,000 ファイル未満で 3 秒未満）の範囲内。従来引用していた 30-80 倍は再現せず、撤回しました。1 ディレクトリ 20,000 オブジェクトを超える場合の挙動は未測定。 | 2026-08-05 再測定（[エビデンス](../../verification-pack/s3ap-list-latency/evidence/2026-08-05/benchmark-result.yaml)） |
 | S3 Event Notifications なし | S3 Event Notifications（s3:ObjectCreated 等）は非サポート。Snowpipe auto-ingest と Auto Loader ファイル通知モードを阻害。機能要望提出済み（2026年5月）。代替: スケジュールポーリング、または ONTAP ネイティブ監査ログ（AP 経由の操作を Source=HTTP / Source=S3 で記録）。**FPolicy → Lambda は代替になりません**: AP 経由の書き込みは FPolicy 通知を発火しません（実測 2026-08-26 / ONTAP 9.18.1P3D1）。 | [API サポート](https://docs.aws.amazon.com/fsx/latest/ONTAPGuide/access-points-for-fsxn-object-api-support.html) |
 | SnapMirror S3 なし | SnapMirror S3（ONTAP S3 バケット → AWS S3 レプリケーション）は FSx for ONTAP では使えません。`snapmirror object-store` コマンドと `/api/cloud/targets` REST API がいずれも拒否されます（2026-05 自環境で確認）。意図的な無効化か未実装かは `open`。検証済み同期メカニズムとして AWS DataSync（NFS → S3）を使用。 | 2026年5月検証 |
-| Presigned URLs: 公式には非サポート | Presigning はクライアント側の署名計算であり、サーバー側の操作ではない。サポートされている操作（例: GetObject）の Presigned URLs は、サーバーが標準の署名付きリクエストとして認識するため実際には動作する。ただし、AWS はこれを「非サポート」としており、安定性を保証していない。**本番環境では依存しないこと。** | [API サポート](https://docs.aws.amazon.com/fsx/latest/ONTAPGuide/access-points-for-fsxn-object-api-support.html)、2026-05-22 自環境で確認 |
+| Presigned URLs: Supported | AWS は `Presign` を FSx for ONTAP ボリュームのアクセスポイントで Supported としている（2027-01-01 に確認）。以前の版は「Not supported」だった。Presigning はクライアント側の署名計算で、サーバーが受けるのは標準の署名付き `GetObject` である。 | [API サポート](https://docs.aws.amazon.com/fsx/latest/ONTAPGuide/access-points-for-fsxn-object-api-support.html)、2026-05-22 自環境で確認 |
 | ListObjectVersions: 公式には非サポート | VersionId="null" で結果を返す（バージョニング未設定の S3 バケットと同じ動作）。機能的には ListObjectsV2 をバージョニングスキーマでラップしたものと同等。AWS は「非サポート」としている — **代わりに ListObjectsV2 を使用すること。** | [API サポート](https://docs.aws.amazon.com/fsx/latest/ONTAPGuide/access-points-for-fsxn-object-api-support.html)、2026-05-22 自環境で確認 |
 | ストレージクラス: FSX_ONTAP のみ | 他のストレージクラスは指定不可 | [API サポート](https://docs.aws.amazon.com/fsx/latest/ONTAPGuide/access-points-for-fsxn-object-api-support.html) |
 | 暗号化: SSE-FSX のみ | AWS KMS マネージド、透過的な保存時暗号化 | [API サポート](https://docs.aws.amazon.com/fsx/latest/ONTAPGuide/access-points-for-fsxn-object-api-support.html) |
@@ -1017,7 +1017,7 @@ recommendation: "Sufficient for this workload"
 | NEG-003 | 明示的な許可なしのクロスアカウントアクセス | AccessDenied | Critical |
 | NEG-004 | VPC-origin AP 設定時のインターネットオリジンアクセス | AccessDenied | Critical |
 | NEG-005 | 50 GiB 制限を超える PutObject | EntityTooLarge エラー | High |
-| NEG-006 | Presigned URL の生成 | Not supported エラー | Medium |
+| NEG-006 | Presigned URL の生成 | URL が生成され GET が成功する（AWS は `Presign` を Supported としている。2027-01-01 に確認。以前の「Not supported エラー」の想定は成り立たない） | Medium |
 | NEG-007 | Object Versioning 操作（ListObjectVersions） | Not supported | Medium |
 | NEG-008 | IAM ロール取り消し後のアクセス | AccessDenied | Critical |
 | NEG-009 | バインドされていない VPC からのアクセス（VPC-origin AP） | AccessDenied | Critical |

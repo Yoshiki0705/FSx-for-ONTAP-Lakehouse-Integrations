@@ -190,7 +190,9 @@ This makes the length limits less academic than they look. Ten tags, 128-charact
 
 #### Presigned URLs work and that is expected
 
-The AWS Access Point compatibility table lists **`Presign` as "Not supported"** for FSx for ONTAP volumes. Measured here, `aws s3 presign` produced a URL and an unauthenticated `curl` against it returned **HTTP 200 with the object body**.
+> **Update 2027-01-01**: the AWS table now lists `Presign` as **Supported** ([API support](https://docs.aws.amazon.com/fsx/latest/ONTAPGuide/access-points-for-fsxn-object-api-support.html)). The paragraphs below record what the table said and what was measured in May 2026.
+
+The AWS Access Point compatibility table listed **`Presign` as "Not supported"** for FSx for ONTAP volumes. Measured here, `aws s3 presign` produced a URL and an unauthenticated `curl` against it returned **HTTP 200 with the object body**.
 
 This is not a defect, and it is not really a contradiction. **Evidence tier: Public** (explained by AWS Support on a prior case raised from this account, May 2026): presigning is a purely **client-side SigV4 signature calculation** — no request reaches AWS at presign time. Using the resulting URL is simply a `GetObject`, which the same table lists as Supported. It would be structurally impossible to block presigning without also breaking `GetObject`.
 

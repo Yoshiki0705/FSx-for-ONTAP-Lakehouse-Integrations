@@ -40,6 +40,11 @@ to avoid re-deriving a known dead end:
 - [known-challenges](docs/en/known-challenges.md) — the same constraints grouped by the
   layer they originate in, which is the useful view when deciding who can fix a problem.
 
+For audit and ransomware questions, read
+[governance-and-compliance](docs/en/governance-and-compliance.md): which of ONTAP audit,
+FPolicy and CloudTrail record or block operations that arrive through an access point
+(FPolicy does not see them; ONTAP audit does, without the calling IAM principal), and the
+responsibility split.
 Numbers are only meaningful with their environment. A throughput or latency figure in this
 repository is accompanied by the region, ONTAP version and configuration it was measured
 on; raw records are under `verification-pack/<topic>/evidence/<date>/`. Do not carry a
