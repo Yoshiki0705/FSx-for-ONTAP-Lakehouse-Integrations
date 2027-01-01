@@ -100,7 +100,7 @@ Amazon FSx for NetApp ONTAP（FSx for ONTAP）の S3 Access Point を Snowflake 
 | S3 Event Notifications | ❌ | 代替として FPolicy を使用 |
 | Object Versioning | ❌ | |
 
-> ℹ️ **注意**: AWS ドキュメントでは Pre-signed URL は「非サポート」と記載されていますが、テストでは `GET_PRESIGNED_URL()` が FSx for ONTAP S3 AP で正しく動作することを確認しています。
+> ℹ️ **注意**: AWS の API 対応表は `Presign` を Supported としており（2027-01-01 に読みました。以前の版は「Not supported」）、`GET_PRESIGNED_URL()` も FSx for ONTAP S3 AP で動作することを確認しています。
 
 > ⚠️ **TO_FILE 制限**: Snowflake の `TO_FILE()` 関数（マルチモーダル AI_COMPLETE/Vision AI で使用）は FSx for ONTAP S3 AP 外部ステージ上のファイルを解決できません。回避策: `COPY FILES` で暗号化なし内部ステージ（SNOWFLAKE_SSE）にコピーし、`TO_FILE(BUILD_SCOPED_FILE_URL(@internal_stage, path))` を使用。
 
@@ -402,7 +402,7 @@ cp params.example.json params.json  # 編集: S3AccessPointArn を設定
 以下の制限事項は、FSx for ONTAP S3 AP を Snowflake External Stage として使用した場合に観測されたものです:
 
 1. **FSx for ONTAP S3 AP レイテンシ**: ListObjects に数十秒〜数分かかる場合がある
-2. **Pre-signed URL（FSx for ONTAP S3 AP 側の制限）**: AWS の FSx for ONTAP S3 AP ドキュメントでは Pre-signed URL を「非サポート」と記載しているが、Snowflake の `GET_PRESIGNED_URL()` 関数で実際にはダウンロード可能な URL が生成されることを確認済み。ただし公式サポート外のため、本番利用は自己責任
+2. **Pre-signed URL**: AWS の API 対応表は `Presign` を Supported としており（2027-01-01 に読みました。以前の版は「Not supported」）、Snowflake の `GET_PRESIGNED_URL()` でダウンロード可能な URL が生成されることも確認済み。URL は有効期限まで署名者の権限で使えるため、署名できる主体と有効期限を管理する
 3. **S3 Event Notifications 非サポート（FSx for ONTAP S3 AP 側の制限）**: FSx for ONTAP S3 AP が S3 Event Notifications をサポートしないため、Snowpipe の自動取り込みトリガーが不可（FPolicy + Lambda で代替）
 4. **最大アップロードサイズ**: 50 GiB（Multipart Upload 対応）
 5. **AUTO_REFRESH 不可**: S3 Event Notifications に依存するため利用不可。手動 REFRESH または Snowflake Task でスケジュール実行が必要

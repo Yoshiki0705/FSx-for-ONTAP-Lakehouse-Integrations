@@ -89,7 +89,7 @@ Data Sharing / Data Product (governed distribution)
 | Feature | External Stage (FSx for ONTAP S3 AP) | Internal Stage | COPY INTO Required | Reference |
 |---------|:---:|:---:|:---:|---|
 | [LIST @stage](https://docs.snowflake.com/en/sql-reference/sql/list) | ✅ | ✅ | No | |
-| [GET_PRESIGNED_URL](https://docs.snowflake.com/en/sql-reference/functions/get_presigned_url) | ✅ | ✅ | No | Works despite AWS docs saying "not supported" |
+| [GET_PRESIGNED_URL](https://docs.snowflake.com/en/sql-reference/functions/get_presigned_url) | ✅ | ✅ | No | AWS lists Presign as Supported (read 2027-01-01) |
 | [BUILD_SCOPED_FILE_URL](https://docs.snowflake.com/en/sql-reference/functions/build_scoped_file_url) | ✅ | ✅ | No | |
 | [Directory Table](https://docs.snowflake.com/en/user-guide/data-load-dirtables) | ✅ | ✅ | No | ENABLE + REFRESH works on external stage |
 | AUTO_REFRESH (Directory Table) | ❌ | ✅ | N/A | Requires S3 Event Notifications (not supported on FSx for ONTAP S3 AP) |

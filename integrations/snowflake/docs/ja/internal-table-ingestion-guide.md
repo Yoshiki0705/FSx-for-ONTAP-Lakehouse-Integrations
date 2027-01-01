@@ -89,7 +89,7 @@ Data Sharing / Data Product (ガバナンス付き配布)
 | 機能 | External Stage (FSx for ONTAP S3 AP) | Internal Stage | COPY INTO 必要 | 参照 |
 |------|:---:|:---:|:---:|---|
 | [LIST @stage](https://docs.snowflake.com/en/sql-reference/sql/list) | ✅ | ✅ | 不要 | |
-| [GET_PRESIGNED_URL](https://docs.snowflake.com/en/sql-reference/functions/get_presigned_url) | ✅ | ✅ | 不要 | AWS ドキュメントでは「非サポート」と記載されているが動作 |
+| [GET_PRESIGNED_URL](https://docs.snowflake.com/en/sql-reference/functions/get_presigned_url) | ✅ | ✅ | 不要 | AWS は Presign を Supported と記載（2027-01-01 に確認） |
 | [BUILD_SCOPED_FILE_URL](https://docs.snowflake.com/en/sql-reference/functions/build_scoped_file_url) | ✅ | ✅ | 不要 | |
 | [Directory Table](https://docs.snowflake.com/en/user-guide/data-load-dirtables) | ✅ | ✅ | 不要 | ENABLE + REFRESH が外部ステージで動作 |
 | AUTO_REFRESH (Directory Table) | ❌ | ✅ | N/A | S3 Event Notifications が必要（FSx for ONTAP S3 AP 非サポート） |

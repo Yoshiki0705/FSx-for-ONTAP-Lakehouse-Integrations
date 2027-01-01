@@ -51,7 +51,7 @@ implements. No amount of engine configuration works around them.
 | 1.5 | Max single upload 50 GiB | Objects larger than this can be downloaded but not uploaded. Multipart supported | Large-object writes need multipart | Chunk output files; target 128–256 MB anyway for scan efficiency |
 | 1.6 | No Lifecycle policies, Object Lock, S3 Select, Cross-Region Replication | Not supported | Retention and tiering cannot be expressed in S3 terms | FabricPool tiering, SnapLock, query engines instead of S3 Select |
 | 1.7 | Same region and same account required | Access Point must sit with the file system | No cross-account or cross-region Access Point topology | Share at the analytics layer instead of the storage layer |
-| 1.8 | Presigned URLs officially unsupported | They work in practice, because presigning is a client-side signature and the server sees an ordinary signed request. AWS documents them as unsupported and does not guarantee stability | Anything built on them is unsupported | Do not depend on them in production |
+| 1.8 | Presigned URLs: documentation changed to Supported | AWS's API support table lists `Presign` as Supported for FSx for ONTAP access points (read 2027-01-01); earlier versions said "Not supported". Presigning is a client-side signature and the server sees an ordinary signed `GetObject` | A URL carries the signer's permissions until it expires | Control who can sign and the URL lifetime |
 
 **Minimum version**: ONTAP 9.17.1 for Access Points at all; 9.16.1 for multipart upload.
 

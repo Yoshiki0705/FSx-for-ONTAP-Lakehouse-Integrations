@@ -22,7 +22,7 @@
 
 ### Q2: Can I use presigned URLs?
 
-**A**: They technically work (client-side signature calculation; server processes as a standard request). However, AWS officially lists this as "Not supported" and does not guarantee stability. **Do not rely on for production.**
+**A**: Yes. AWS's [S3 access point object API support table](https://docs.aws.amazon.com/fsx/latest/ONTAPGuide/access-points-for-fsxn-object-api-support.html) lists `Presign` as **Supported** for access points attached to FSx for ONTAP volumes (read 2027-01-01). Earlier versions of that table listed it as "Not supported"; presigned GET requests worked here on 2026-05-22 even then (presigning is a client-side signature and the server sees a supported `GetObject`). A presigned URL can be used until it expires with the signer's permissions, so control who can sign and the URL lifetime.
 
 ### Q3: What about SnapMirror S3?
 
@@ -234,7 +234,7 @@ Before reviewing the compatibility matrix, understand these fundamental constrai
 | ListObjectsV2 latency | Re-measured 2026-08-05: **1.3-1.4x** native S3 for 10-5,000 objects (0.9x at 5,000), and extended 2026-09-14 to **0.7x** at 10,000 and 20,000 objects, flat and nested layouts alike — inside the original target of <1s for <100 files and <3s for <1000 files. The previously quoted 30-80x did not reproduce and has been withdrawn. Behaviour above 20,000 objects per directory remains unmeasured. | Re-measured 2026-08-05 ([evidence](../../verification-pack/s3ap-list-latency/evidence/2026-08-05/benchmark-result.yaml)) |
 | No S3 Event Notifications | S3 Event Notifications (s3:ObjectCreated, etc.) are not supported. Prevents Snowpipe auto-ingest and Auto Loader file notification mode. Feature request submitted (May 2026). Use scheduled polling, or the ONTAP native audit log, which records access-point operations as Source=HTTP and Source=S3. **FPolicy → Lambda is not a substitute**: writes arriving through the access point raise no FPolicy notification (measured 2026-08-26, ONTAP 9.18.1P3D1). | [API support](https://docs.aws.amazon.com/fsx/latest/ONTAPGuide/access-points-for-fsxn-object-api-support.html) |
 | No SnapMirror S3 | SnapMirror S3 (ONTAP S3 bucket → AWS S3 replication) is not usable on FSx for ONTAP: both the `snapmirror object-store` commands and the `/api/cloud/targets` REST API are refused (measured here 2026-05). Whether that is a deliberate block or simply absent is `open`. Use AWS DataSync (NFS → S3) as the validated sync mechanism. | Validated May 2026 |
-| Presigned URLs: Not officially supported | Presigning is a client-side signature calculation, not a server-side operation. Presigned URLs for supported operations (e.g., GetObject) work in practice because the server sees a standard signed request. However, AWS lists this as "Not supported" and does not guarantee stability. **Do not rely on for production.** | [API support](https://docs.aws.amazon.com/fsx/latest/ONTAPGuide/access-points-for-fsxn-object-api-support.html), observed here 2026-05-22 |
+| Presigned URLs: Supported | AWS lists `Presign` as Supported for access points on FSx for ONTAP volumes (read 2027-01-01); earlier versions of the table said "Not supported". Presigning is a client-side signature calculation, and the request the server sees is a standard signed `GetObject`. | [API support](https://docs.aws.amazon.com/fsx/latest/ONTAPGuide/access-points-for-fsxn-object-api-support.html), observed here 2026-05-22 |
 | ListObjectVersions: Not officially supported | Returns results with VersionId="null" (same as non-versioned S3 bucket behavior). Functionally equivalent to ListObjectsV2 wrapped in versioning schema. AWS lists as "Not supported" — **use ListObjectsV2 instead.** | [API support](https://docs.aws.amazon.com/fsx/latest/ONTAPGuide/access-points-for-fsxn-object-api-support.html), observed here 2026-05-22 |
 | Storage class: FSX_ONTAP only | Cannot specify other storage classes | [API support](https://docs.aws.amazon.com/fsx/latest/ONTAPGuide/access-points-for-fsxn-object-api-support.html) |
 | Encryption: SSE-FSX only | AWS KMS managed, transparent encryption at rest | [API support](https://docs.aws.amazon.com/fsx/latest/ONTAPGuide/access-points-for-fsxn-object-api-support.html) |
@@ -1029,7 +1029,7 @@ Explicit tests that MUST fail for security posture to be valid.
 | NEG-003 | Cross-account access without explicit grant | AccessDenied | Critical |
 | NEG-004 | Internet-origin access when VPC-origin AP configured | AccessDenied | Critical |
 | NEG-005 | PutObject exceeding the 50 GiB limit | EntityTooLarge error | High |
-| NEG-006 | Presigned URL generation | Not supported error | Medium |
+| NEG-006 | Presigned URL generation | URL generated and a GET succeeds (AWS lists `Presign` as Supported, read 2027-01-01; the earlier expectation of a "Not supported" error no longer holds) | Medium |
 | NEG-007 | Object Versioning operations (ListObjectVersions) | Not supported | Medium |
 | NEG-008 | Access after IAM role revocation | AccessDenied | Critical |
 | NEG-009 | Access from non-bound VPC (VPC-origin AP) | AccessDenied | Critical |
