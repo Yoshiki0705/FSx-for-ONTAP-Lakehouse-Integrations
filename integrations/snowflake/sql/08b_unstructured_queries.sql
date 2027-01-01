@@ -72,9 +72,9 @@ ORDER BY LAST_MODIFIED DESC;
 -- =============================================================================
 -- 6. Pre-signed URL Generation
 -- =============================================================================
--- NOTE: AWS documentation states that Presign is "Not supported" for FSx for ONTAP S3
--- Access Points. However, testing confirms GET_PRESIGNED_URL() works correctly
--- with FSx for ONTAP S3 AP in practice. URLs are generated and files are accessible.
+-- NOTE: AWS lists Presign as Supported for FSx for ONTAP S3 Access Points (read 2027-01-01;
+-- earlier versions of the table said "Not supported"). Testing confirms GET_PRESIGNED_URL() works
+-- with FSx for ONTAP S3 AP: URLs are generated and files are accessible.
 -- =============================================================================
 
 -- 6a. Pre-signed URLs for ALL files

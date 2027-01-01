@@ -168,9 +168,9 @@ ORDER BY total_size_mb DESC;
 -- =============================================================================
 -- 8. Pre-Signed URLs for External Application Access
 -- =============================================================================
--- NOTE: AWS documentation states that Presign is "Not supported" for FSx for ONTAP S3
--- Access Points. However, testing confirms GET_PRESIGNED_URL() works correctly
--- with FSx for ONTAP S3 AP in practice. URLs are generated and files are accessible.
+-- NOTE: AWS lists Presign as Supported for FSx for ONTAP S3 Access Points (read 2027-01-01;
+-- earlier versions of the table said "Not supported"). Testing confirms GET_PRESIGNED_URL() works
+-- with FSx for ONTAP S3 AP: URLs are generated and files are accessible.
 --
 -- Use cases:
 --   1. Provide temporary download links to external applications
