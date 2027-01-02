@@ -266,6 +266,8 @@ aws fsx delete-storage-virtual-machine --storage-virtual-machine-id svm-XXXXX
 | Periodic full LIST at root | Latency grows with directory size | Prefix-limited or external catalog |
 | Assume cloud-only architecture when data gravity favors on-prem processing | Unnecessary egress costs; latency for time-sensitive workloads | Evaluate SnapMirror to on-prem for licensed tool / low-latency scenarios |
 
+> Sources and steps: the Hub section [The period when deleting a clone does not yet let you delete the parent](https://github.com/Yoshiki0705/FSx-for-ONTAP-Adoption-Playbook/blob/432cbd5382c5418e7cf18a1ad27b0716b77518c8/docs/en/domains/data-protection/notes/flexclone-creation-routes-and-workloads.md#the-period-when-deleting-a-clone-does-not-yet-let-you-delete-the-parent) has the AWS and NetApp documentation (the recovery queue keeps a deleted volume for at least 12 hours; `volume recovery-queue purge`) and the steps to check and clear it on FSx for ONTAP.
+
 ---
 
 ## Related Documents

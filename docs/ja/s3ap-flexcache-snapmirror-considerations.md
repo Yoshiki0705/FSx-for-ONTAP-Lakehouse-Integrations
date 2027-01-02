@@ -266,6 +266,8 @@ aws fsx delete-storage-virtual-machine --storage-virtual-machine-id svm-XXXXX
 | ListObjectsV2 を全件走査で定期実行 | ディレクトリサイズに比例してレイテンシ増大 | prefix 限定 or 外部カタログ |
 | データグラビティを無視してクラウドのみで設計 | 不要なエグレス費用。レイテンシ要件を満たせない | オンプレ処理が有利な場面では SnapMirror でオンプレに複製して活用 |
 
+> 出典と手順: Hub の[クローンを消しても親を消せない期間](https://github.com/Yoshiki0705/FSx-for-ONTAP-Adoption-Playbook/blob/432cbd5382c5418e7cf18a1ad27b0716b77518c8/docs/ja/domains/data-protection/notes/flexclone-creation-routes-and-workloads.md#クローンを消しても親を消せない期間)に、AWS と NetApp のドキュメントの該当箇所（回復キューに 12 時間以上残ること、`volume recovery-queue purge`）と、FSx for ONTAP での確認と解消の手順があります。
+
 ---
 
 ## 関連ドキュメント
