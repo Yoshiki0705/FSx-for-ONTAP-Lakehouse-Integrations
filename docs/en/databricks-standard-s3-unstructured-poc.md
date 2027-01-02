@@ -2,8 +2,8 @@
 
 # Databricks Unstructured-Data AI on a Standard S3 Bucket — PoC
 
-> **Status**: Verified in this environment (2026-09-23). Five of six scenarios are **Verified** here; one (Vector Search) is Verified up to endpoint creation, with index ONLINE not reached due to environment-dependent provisioning delay (see [Verification Status](#verification-status)). Screenshots are published with account ID / workspace URL / email masked.
-> **Evidence tier** per claim: **Public** (verifiable from public sources) / **Verified** (measured in this environment) / **Project-context** (internal assumption) / **Hypothesis**.
+> **Status**: Measured 2026-09-23 and re-measured 2027-01-02 in a new Databricks account (same region and warehouse size). In the re-measurement, `ai_query` (image), `ai_parse_document`, `FILE EXTERNAL` with `ai_parse_document`, `ai_classify`, `ai_analyze_sentiment` and `ai_gen` all succeeded on a standard S3 External Volume. Genie answered one question the same way three times; its total covered only the failed lots and did not match the expected all-lots total (other wordings were not tried). A Vector Search Delta Sync index (`databricks-gte-large-en`) became queryable about 19 minutes after the endpoint was created, and returned the expected row first for one of two queries ([evidence](../../verification-pack/databricks/evidence/2027-01-02/b-c-d-log.md)). In the 2026-09-23 run, Vector Search reached endpoint creation and the index did not reach ONLINE (see [Verification Status](#verification-status)). Screenshots are published with account ID / workspace URL / email masked. This shows the functions work on a standard S3 bucket; it is not a statement that Databricks, AWS or NetApp support FSx for ONTAP S3 Access Points.
+> Each claim is marked as one of: public source, measured in this environment, project-context assumption, or hypothesis.
 > **Test environment**: Databricks workspace (US region, us-west-2), Serverless SQL Warehouse (Small, DBSQL channel Current), standard S3 general purpose bucket (ap-northeast-1, no FSx for ONTAP S3 Access Point involved). Synthetic samples only (no real or customer data).
 > **Framing**: right-tool-for-the-job, not vendor-versus. Trade-offs stated symmetrically, including for the approach this repository recommends.
 > **How this page relates to the other**: the [FILE type (Beta) evaluation](./databricks-file-type-evaluation.md) covers behaviour on an FSx for ONTAP **S3 Access Point**, where the recommended interim path was "stage to a standard S3 bucket, then govern the copy." This page fills in, live, **what you can actually do on that standard S3 bucket**. It is about the standard staging bucket, not the S3 Access Point.
@@ -12,7 +12,7 @@
 
 ## Executive Summary
 
-Subject and result: given data on a standard S3 general purpose bucket, Databricks unstructured-data AI was confirmed to work live. `ai_query` LLM Vision, `ai_parse_document` OCR, FILE type, AI Functions (`ai_classify` / `ai_gen` / `ai_analyze_sentiment`), and Genie natural-language querying all held over data on standard S3. Vector Search held up to endpoint creation; the index did not reach ONLINE within the session (see [Verification Status](#verification-status)).
+Subject and result: given data on a standard S3 general purpose bucket, Databricks unstructured-data AI was confirmed to work live. `ai_query` LLM Vision, `ai_parse_document` OCR, FILE type, AI Functions (`ai_classify` / `ai_gen` / `ai_analyze_sentiment`), and Genie natural-language querying all held over data on standard S3. Vector Search held up to endpoint creation; the index did not reach ONLINE within the session (see [Verification Status](#verification-status)). In the 2027-01-02 re-measurement the index became queryable.
 
 Why a standard bucket works: on an FSx for ONTAP S3 Access Point, unstructured-data AI is blocked by [BLK-001](./blocker-tracker.md#blk-001-uc-credential-vending-does-not-authorise-s3-ap-reads) because the down-scoped session policy Unity Catalog vends is written in bucket-form ARNs while AWS authorises access-point requests against the access point ARN. On a standard S3 bucket both the request and the session policy use the same bucket-form ARN, so the mismatch does not arise. The UC External Location validation here returned Success for Read / List / Write / Delete, confirming this by measurement (see [IAM / authentication and authorization behaviour](#2-iam--authentication-and-authorization-behaviour-on-standard-s3)).
 
@@ -33,7 +33,7 @@ The live PoC target is a **standard S3 general purpose bucket** with synthetic s
 ```
 FSx for ONTAP volume (NFS / SMB / S3 Access Point multiprotocol)
      │
-     │  AWS DataSync (the only verified sync mechanism; SnapMirror S3 is not available on FSx for ONTAP)
+     │  AWS DataSync (the sync mechanism used in this repository; SnapMirror S3 is not available on FSx for ONTAP)
      ▼
 Standard S3 general purpose bucket  ◀── the live PoC target (synthetic samples uploaded directly)
      │
@@ -104,7 +104,7 @@ In the External Location connection check, while every core operation returned S
 
 A presigned URL is a **client-side SigV4 signature calculation**; no request reaches AWS at URL-generation time. Using the generated URL is an ordinary `GetObject`. On a standard bucket `GetObject` is of course supported, so presigned URLs work too.
 
-Even where the FSx for ONTAP S3 Access Point compatibility table lists `Presign` as "Not supported", that reads as "do not rely on it in production," not "it fails" (for the same reason, it is structurally impossible to block presign without breaking `GetObject`). On a standard bucket that caveat is unnecessary. Details are recorded in [FILE type evaluation §4.2](./databricks-file-type-evaluation.md#presigned-urls-work-and-that-is-expected).
+The AWS compatibility table for FSx for ONTAP S3 Access Points lists `Presign` as Supported (read 2027-01-02); an earlier version of this page described it as "Not supported". Presigned URLs are not used on the Unity Catalog path here. On a standard bucket no caveat applies. Details are recorded in [FILE type evaluation §4.2](./databricks-file-type-evaluation.md#presigned-urls-work-and-that-is-expected).
 
 ### 2.5 API-level corroboration with CloudTrail
 
@@ -301,7 +301,7 @@ On an FSx for ONTAP S3 Access Point, unstructured-data AI is blocked by UC crede
 
 **Q2. How does FSx for ONTAP data get to standard S3?**
 
-AWS DataSync is the only verified sync mechanism (SnapMirror S3 is not available on FSx for ONTAP). This PoC does not transfer real data and only shows the route as [architecture](#1-architecture-why-a-standard-s3-bucket-is-the-target). Procedure in the [DataSync to S3 guide](./datasync-to-s3-guide.md).
+AWS DataSync is the sync mechanism this repository documents (SnapMirror S3 is not available on FSx for ONTAP). AWS also documents server-side copy (`CopyObject`, `UploadPartCopy`) between an S3 Access Point and an S3 bucket in the same Region ([AWS documentation](https://docs.aws.amazon.com/fsx/latest/ONTAPGuide/access-points-for-fsxn-object-api-support.html), read 2027-01-02); this repository has not published a measurement of that route. This PoC does not transfer real data and only shows the route as [architecture](#1-architecture-why-a-standard-s3-bucket-is-the-target). Procedure in the [DataSync to S3 guide](./datasync-to-s3-guide.md).
 
 **Q3. Is Genie the Cortex equivalent?**
 

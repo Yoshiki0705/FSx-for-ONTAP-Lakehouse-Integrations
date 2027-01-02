@@ -2,7 +2,7 @@
 
 # 標準 S3 バケット上の Databricks 非構造化データ AI 活用 PoC
 
-> **ステータス**: 実機検証済み（2026-09-23）。6 シナリオ中 5 つを本環境で **Verified**、1 つ（Vector Search）はエンドポイント作成まで Verified・インデックスの ONLINE 化は環境依存の遅延で未完（[検証ステータス](#検証ステータス)を参照）。スクリーンショットはアカウント ID / ワークスペース URL / メールをマスクして掲載。
+> **ステータス**: 2026-09-23 に測定し、2027-01-02 に新しい Databricks アカウント（同じリージョン、同じ Warehouse サイズ）で再測定した。再測定では、標準 S3 の External Volume 上で `ai_query`（画像）、`ai_parse_document`、`FILE EXTERNAL` と `ai_parse_document`、`ai_classify`、`ai_analyze_sentiment`、`ai_gen` がすべて成功した。Genie は 1 つの質問に 3 回とも同じ答えを返し、その合計は不合格のロットだけを対象にしていて、全ロットの合計（期待値）と違った（別の言い回しは試していない）。Vector Search の Delta Sync の索引（`databricks-gte-large-en`）は、エンドポイントの作成から約 19 分で検索できる状態になり、2 つの問い合わせのうち 1 つで期待した行を 1 位に返した（[検証記録](../../verification-pack/databricks/evidence/2027-01-02/b-c-d-log.md)）。2026-09-23 の実行では、Vector Search はエンドポイントの作成まで進み、インデックスは ONLINE に達しなかった（[検証ステータス](#検証ステータス)を参照）。スクリーンショットはアカウント ID / ワークスペース URL / メールをマスクして掲載。標準 S3 バケット上で関数が動くことを示すもので、Databricks、AWS、NetApp が FSx for ONTAP の S3 Access Points をサポートすると述べるものではない。
 > **Evidence tier**: 各主張に明記（**Public** = 公開情報で検証可能 / **Verified** = 本環境で実測 / **Project-context** = 内部前提 / **Hypothesis** = 仮説）。
 > **検証環境**: Databricks ワークスペース（US リージョン、us-west-2）、Serverless SQL Warehouse（Small、DBSQL channel Current）、標準 S3 汎用バケット（ap-northeast-1、FSx for ONTAP S3 Access Point は使用しない）。合成サンプルのみ（実データ・利用者のデータなし）。
 > **フレーミング**: vendor-versus ではなく right-tool-for-the-job。本リポジトリが推奨する方式の制約も含めて、トレードオフを対称に記載する。
@@ -12,7 +12,7 @@
 
 ## エグゼクティブサマリー
 
-主題と結果: データが標準 S3 汎用バケットにある前提で、Databricks の非構造化データ AI が実際に動くことを実機で確認した。`ai_query` の LLM Vision、`ai_parse_document` の OCR、FILE 型、AI Functions（`ai_classify`/`ai_gen`/`ai_analyze_sentiment`）、Genie の自然言語問い合わせが標準 S3 上のデータに対して成立した。Vector Search はエンドポイント作成まで成立し、インデックスの ONLINE 化は本環境で時間内に完了しなかった（[検証ステータス](#検証ステータス)）。
+主題と結果: データが標準 S3 汎用バケットにある前提で、Databricks の非構造化データ AI が実際に動くことを実機で確認した。`ai_query` の LLM Vision、`ai_parse_document` の OCR、FILE 型、AI Functions（`ai_classify`/`ai_gen`/`ai_analyze_sentiment`）、Genie の自然言語問い合わせが標準 S3 上のデータに対して成立した。Vector Search はエンドポイント作成まで成立し、インデックスの ONLINE 化は本環境で時間内に完了しなかった（[検証ステータス](#検証ステータス)）。2027-01-02 の再測定では、インデックスが検索できる状態になった。
 
 標準バケットなら成立する理由は次のとおり。FSx for ONTAP S3 Access Points 上で非構造化データ AI が [BLK-001](./blocker-tracker.md#blk-001-uc-の資格情報払い出しでは通らない-s3-ap-の読み取り) に阻まれるのは、Unity Catalog が払い出す down-scoped セッションポリシーがバケット形式 ARN で書かれる一方、AWS はアクセスポイント経由のリクエストをアクセスポイント ARN に対して認可評価するためだった。標準 S3 バケットでは要求もセッションポリシーも同じバケット形式 ARN なので、この不一致が起きない。本環境の UC External Location 検証で Read / List / Write / Delete がすべて Success したことで、これが実測で裏付けられた（[IAM / 認証・認可の挙動](#2-標準-s3-での-iam--認証認可の挙動)）。
 
@@ -33,7 +33,7 @@ Snowflake との対比として、同じ「NAS → 標準 S3 → ガバナンス
 ```
 FSx for ONTAP ボリューム（NFS / SMB / S3 Access Point マルチプロトコル）
      │
-     │  AWS DataSync（唯一の検証済み同期機構。SnapMirror S3 は FSx for ONTAP で利用不可）
+     │  AWS DataSync（本リポジトリが扱う同期機構。SnapMirror S3 は FSx for ONTAP で利用不可）
      ▼
 標準 S3 汎用バケット  ◀── 本 PoC の実機対象（合成サンプルを直接投入）
      │
@@ -104,7 +104,7 @@ External Location の接続検証で、コア操作がすべて Success する�
 
 presigned URL は**クライアント側の SigV4 署名計算**であり、URL 生成の時点で AWS にリクエストは届かない。生成した URL を使う操作は通常の `GetObject` である。標準バケットでは `GetObject` は当然サポートされるので presigned URL も動作する。
 
-FSx for ONTAP S3 Access Point の互換性表が `Presign` を「Not supported」と記載していても、それは「本番で依存しない」の意であって「失敗する」ではない（同じ理由で `GetObject` を壊さずに presign だけを止めることは構造的にできない）。標準バケットではこの但し書き自体が不要になる。詳細は [FILE 型評価 §4.2](./databricks-file-type-evaluation.md#presigned-url-が動作するのは期待どおり) に記録済み。
+AWS の FSx for ONTAP S3 Access Points の互換性表は `Presign` を Supported と記載している（2027-01-02 に確認）。このページの以前の版は「Not supported」と書いていた。ここでの Unity Catalog の経路では presigned URL を使っていない。標準バケットでは但し書きが要らない。詳細は [FILE 型評価 §4.2](./databricks-file-type-evaluation.md#presigned-url-が動作するのは期待どおり) に記録済み。
 
 ### 2.5 CloudTrail による API レベルの裏付け
 
@@ -301,7 +301,7 @@ FSx for ONTAP S3 Access Point 上では UC の資格情報払い出し（BLK-001
 
 **Q2. FSx for ONTAP のデータをどう標準 S3 に持ってくるのか。**
 
-AWS DataSync が唯一の検証済み同期機構である（SnapMirror S3 は FSx for ONTAP で利用不可）。本 PoC は実データ移送を行わず、経路を[アーキテクチャ](#1-アーキテクチャ標準-s3-を対象とする理由)として示すに留める。手順は [DataSync → S3 ガイド](./datasync-to-s3-guide.md)。
+AWS DataSync は本リポジトリが扱う同期機構である（SnapMirror S3 は FSx for ONTAP で利用不可）。AWS は、同一リージョン内の S3 Access Point と S3 バケットの間のサーバーサイドコピー（`CopyObject`、`UploadPartCopy`）も文書化している（[AWS ドキュメント](https://docs.aws.amazon.com/fsx/latest/ONTAPGuide/access-points-for-fsxn-object-api-support.html)、2027-01-02 に確認）。この経路の測定結果は本リポジトリでは公開していない。本 PoC は実データ移送を行わず、経路を[アーキテクチャ](#1-アーキテクチャ標準-s3-を対象とする理由)として示すに留める。手順は [DataSync → S3 ガイド](./datasync-to-s3-guide.md)。
 
 **Q3. Cortex に相当するのは Genie か。**
 

@@ -167,7 +167,7 @@ FSx for ONTAP
   ├─── ONTAP S3 ──────────── UC External Location ──── — Not documented, not tested
   │
   ├─── NFS ───────────────┬── Databricks NFS mount ─── ❌ seccomp blocked
-  │                       ├── DataSync → S3 → UC ───── ✅ Verified (recommended)
+  │                       ├── DataSync → S3 → UC ───── ✅ Measured 2026-05; UC read of a general purpose bucket re-measured 2027-01-02 (recommended)
   │                       └── EMR / Glue via NFS ────── ✅ Works
   │
   ├─── SMB ───────────────── Databricks SMB mount ──── ❌ Not supported
@@ -191,7 +191,7 @@ FSx for ONTAP
 | **Video (MP4)** | ✅ (Volume registration) | — | ⚠️ (large file caution) | — | ✅ (no governance) |
 | **Audio (WAV/MP3)** | ✅ (Volume registration) | — | ✅ (BinaryFile) | — | ✅ (no governance) |
 
-**Legend**: ✅ = Verified or officially supported / ⚠️ = Constraints apply / — = Not applicable
+**Legend**: ✅ = Measured in this repository (dated) or officially supported / ⚠️ = Constraints apply / — = Not applicable
 
 ---
 
@@ -309,7 +309,7 @@ DataSync copies all files from FSx for ONTAP NFS to a standard S3 bucket. Approp
 
 ### Path 1: DataSync → S3 → UC (Recommended for production)
 
-**The only verified production path. FSx for ONTAP NFS → S3 periodic sync → UC External/Managed tables.**
+**The production path this guide documents. FSx for ONTAP NFS → S3 periodic sync → UC External/Managed tables.**
 
 ```
 FSx for ONTAP (NFS)
@@ -574,7 +574,7 @@ SELECT * FROM uc_delta.catalog.schema.sensor_data LIMIT 10;
 | S3 AP → UC External Location | ⚠️ **Registers; reads denied** | 2026-08-12 | measured here, native-S3 control |
 | ONTAP S3 → UC External Location | — **Not a documented UC storage option; no registration test with a control** | 2026-12-31 | Databricks documentation |
 | NFS mount from Databricks | ❌ **Blocked** | 2026-05 | seccomp restriction |
-| DataSync → S3 → UC | ✅ **Verified** | 2026-05 | datasync-to-s3-guide.md |
+| DataSync → S3 → UC | ✅ Measured (DataSync copy 2026-05; Unity Catalog read of the bucket 2027-01-02) | 2026-05, 2027-01-02 | datasync-to-s3-guide.md |
 | Kafka → Structured Streaming → UC | ✅ **Design verified** | 2026-06 | [kafka-clickhouse-unity-catalog-connectivity.md](./kafka-clickhouse-unity-catalog-connectivity.md) |
 | Glue/EMR → S3 → UC | ✅ **Official tutorial** | — | AWS official documentation |
 | Foreign Iceberg (Glue REST) | ❌ **Blocked confirmed** | 2026-06-21 | `iceberg_rest` type not supported + S3 Tables bucket EL creation fails |

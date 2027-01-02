@@ -4,7 +4,7 @@
 
 # AWS DataSync: FSx for ONTAP → S3 Sync Guide
 
-> **Status**: Reference architecture — DataSync is the only validated sync mechanism from FSx for ONTAP to standard S3 buckets (SnapMirror S3 is [not available on FSx for ONTAP](../../verification-pack/snapmirror-s3/evidence/2026-05-26/evidence-record.yaml)).
+> **Status**: Reference architecture — this guide covers DataSync as the sync mechanism from FSx for ONTAP to standard S3 buckets (SnapMirror S3 is [not available on FSx for ONTAP](../../verification-pack/snapmirror-s3/evidence/2026-05-26/evidence-record.yaml)).
 
 ## Executive Summary
 
@@ -32,7 +32,7 @@
 - `/api/cloud/targets` REST API: not authorized
 - Feature request submitted to AWS
 
-> SnapMirror S3 is available on on-premises ONTAP, but not on FSx for ONTAP. In FSx for ONTAP environments, DataSync is the only managed sync mechanism.
+> SnapMirror S3 is available on on-premises ONTAP, but not on FSx for ONTAP. In FSx for ONTAP environments, DataSync is the managed sync mechanism this guide covers. AWS also documents same-Region server-side copy between an S3 Access Point and an S3 bucket (read 2027-01-02).
 
 ### Q3: Can DataSync provide real-time sync?
 

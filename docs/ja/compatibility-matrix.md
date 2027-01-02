@@ -357,8 +357,8 @@ Lakehouse テーブルフォーマット（Delta Lake、Apache Iceberg、Apache 
 | **Amazon EMR Serverless** | Iceberg | 書き込み | ❌ 非サポート | — | S3FileIO が メタデータの書き込み/検証で S3 AP エイリアスを処理できない。コミット時に NullPointerException が発生 |
 | **Amazon EMR Serverless** | Delta Lake | 読み取り | ⚠️ 実験的 | Delta Lake Spark ライブラリ | ログ読み取りは動作 |
 | **Amazon EMR Serverless** | Delta Lake | Write/MERGE | ❌ 非サポート | — | コミットプロトコルにアトミック rename が必要 |
-| **Databricks** | Parquet/CSV | 読み取り（External Location） | ⚠️ 登録は可・読み取りは不可 | 2026-08-12 | **2026-08-12 に訂正。** External Location と External Volume は S3 AP エイリアスに対して作成できる（UC 自身の検証を有効にしたまま）。拒否されるのは読み取りで、原因は払い出される down-scoped セッションポリシーがバケット形式 ARN で書かれ、AWS がアクセスポイント ARN に対して認可評価することの不一致（`because no session policy allows the s3:ListBucket action`）。UC が払い出した資格情報を使えば Databricks の外でも再現する。Instance Profile + boto3 経由の読み取りは動作するが UC ガバナンスをバイパスする（PoC 限定）。[エビデンス](../../verification-pack/databricks/file-type/evidence/2026-08-12/evidence-record-tokyo.yaml) |
-| **Databricks** | Delta Lake | 読み取り（External Table） | ❌ 非サポート | — | S3 AP 上の UC External Location を通した読み取りが前提となるが、これが拒否される（上行参照）。S3 AP パスに対する `CREATE TABLE` は `UC_CLOUD_STORAGE_ACCESS_FAILURE` で失敗 |
+| **Databricks** | Parquet/CSV | 読み取り（External Location） | ⚠️ 登録は可・読み取りは不可 | 2026-08-12, 2027-01-02 | **2026-08-12 に訂正。** External Location と External Volume は S3 AP エイリアスに対して作成できる（UC 自身の検証を有効にしたまま）。拒否されるのは読み取りで、原因は払い出される down-scoped セッションポリシーがバケット形式 ARN で書かれ、AWS がアクセスポイント ARN に対して認可評価することの不一致（`because no session policy allows the s3:ListBucket action`）。UC が払い出した資格情報を使えば Databricks の外でも再現する。Instance Profile + boto3 経由の読み取りは動作するが UC ガバナンスをバイパスする（PoC 限定）。[エビデンス](../../verification-pack/databricks/file-type/evidence/2026-08-12/evidence-record-tokyo.yaml) 2027-01-02 に新しいアカウントで再測定（ワークスペース us-west-2、Access Point は ap-northeast-1）。結果は同じで、UI、CLI、公式文書に Access Point を指定するフィールドはない。 |
+| **Databricks** | Delta Lake | 読み取り（External Table） | ❌ 非サポート | — | S3 AP 上の UC External Location を通した読み取りが前提となるが、これが拒否される（上行参照）。S3 AP パスに対する `CREATE TABLE` は `UC_CLOUD_STORAGE_ACCESS_FAILURE` で失敗（2026-08-12 の観測。2027-01-02 は外部ボリュームとパスが重なり、別のエラーになったため未再現） |
 | **Databricks** | Delta Lake | Write/MERGE/Compaction | ❌ 非サポート | — | Delta コミットプロトコルに rename が必要。S3A rename エミュレーション（copy+delete）は条件付き書き込みなしで失敗する可能性 |
 | **Databricks** | 非構造化（画像/動画/文書/音声） | `FILE EXTERNAL` 列（FILE 型、β） | ❌ 非サポート | — | `FILE EXTERNAL` は Unity Catalog Volume 内のファイルのみサポートと明記されており、S3 AP 上に作成した UC External Volume は読み取れない（BLK-001）。タイミングの問題ではなく構造的制約。[評価](./databricks-file-type-evaluation.md) |
 | **Databricks** | 非構造化（画像/動画/文書/音声） | `FILE MANAGED` 列（FILE 型、β） | ⚠️ 利用可能だがコピーを伴う | UC マネージド Volume を FileSpace として使用 | 動作するが、バイト列を UC 管理ストレージへコピーする代償を伴う。zero-copy と ONTAP の効率機能を失い、オブジェクトタグも読めなくなる（Databricks 管理ストレージでは `null`）。β では**自動ガベージコレクションなし** — 2026-08-12 実測: `DROP TABLE` 成功後もマネージドファイルは FileSpace に残った。あわせて実測: マネージドコピーは不透明な UUID 名で保存されるため、元のファイル名は別列に保持しない限り失われる。[証拠](../../verification-pack/databricks/file-type/evidence/2026-08-12/evidence-record.yaml) |
@@ -691,33 +691,30 @@ Required FSx for ONTAP Throughput = max(
 
 ## 既知の制約 — プラットフォームの session policy 問題
 
-> **ステータス**: ベンダーサポートチームと調査中（2026-05-23 時点）
+> **ステータス**: Databricks は 2027-01-02 に再測定。Snowflake は 2026-06-02 に解決（下記）。
 
-Databricks と Snowflake はいずれも `AssumeRole` 時に **session policy** を適用し、IAM アクションの `Resource` ARN パターンを制限します。FSx for ONTAP S3 Access Points は標準 S3 バケットとは異なる ARN 形式を使用するため、オブジェクトレベル操作が失敗します。
+Databricks と Snowflake はいずれも `AssumeRole` 時に **session policy** を適用し、引き受けたセッションが使えるリソースを制限します。S3 の access point 経由の要求は、バケット形式の session policy が書かない ARN で認可されるため、結果は、プラットフォームが session policy にどの ARN を書くかで決まります。
 
 ### 根本原因
 
-| コンポーネント | 標準 S3 ARN | FSx for ONTAP S3 AP ARN |
-|-----------|----------------|---------------|
-| バケットレベル | `arn:aws:s3:::bucket-name` | `arn:aws:s3:region:account:accesspoint/name` |
-| オブジェクトレベル | `arn:aws:s3:::bucket-name/key` | `arn:aws:s3:region:account:accesspoint/name/object/key` |
+| 要求の宛先 | 拒否のエラーに出た ARN（2027-01-02） | 手で付けた session policy で読むのに必要だったもの（2027-01-02） |
+|---|---|---|
+| 汎用バケット | —（読み取りは成功） | `arn:aws:s3:::<bucket>/*` |
+| FSx for ONTAP の S3 access point | `arn:aws:s3:<region>:<account>:accesspoint/<name>[/object/<key>]` | access point の ARN |
+| 汎用バケットの access point | `arn:aws:s3:::<元のバケット>/<key>` | access point の ARN と元のバケットの ARN の両方 |
 
-プラットフォームの session policy は通常以下を許可します:
-- `arn:aws:s3:::*` に対する `s3:ListBucket` → **両形式にマッチ**（LIST 成功）
-- `arn:aws:s3:::*/*` に対する `s3:GetObject` → **AP オブジェクト ARN にマッチしない**（GetObject 失敗）
-
-これにより、LIST 操作は成功するが GetObject/PutObject は `AccessDenied` で失敗するという観測挙動が説明できます。
+Unity Catalog が発行した session policy（2027-01-02 に CloudTrail の `AssumeRole` の記録で確認）は、別名をバケット名として `arn:aws:s3:::<別名>` と `arn:aws:s3:::<別名>/<接頭辞>/*` を書いています。この形では、どちらの access point も読めませんでした。この節の以前の版は「`LIST` は成功し、オブジェクトの読み取りだけが失敗する」と書いていました。2027-01-02 には `LIST` も失敗しました。2026-05 の部分的な成功は、現在は存在しない `access_point` フィールドに依存していました。
 
 ### Databricks — Unity Catalog session policy
 
 | 症状 | 詳細 |
 |---------|--------|
-| **影響を受ける操作** | Unity Catalog 経由のすべてのオブジェクトレベル S3 操作（External Location、External Table） |
-| **エラー** | GetObject、PutObject、DeleteObject で `AccessDenied` |
-| **LIST 挙動** | 成功（バケットレベル操作は異なる ARN パターンを使用） |
-| **回避策** | Dedicated モードでの Instance Profile + boto3（Unity Catalog ガバナンスをバイパス） |
-| **サポートケース** | Databricks に提出済み（session policy + NFS seccomp） |
-| **追加ブロッカー** | Databricks ランタイムの seccomp フィルタにより NFS カーネルマウントがブロック |
+| **影響を受ける操作** | access point の別名に対する Unity Catalog の External Location / External Volume 経由の読み取り（2027-01-02 に `LIST`、`read_files`、`list_files`、`to_file` を試行）。オブジェクトの作成は成功 |
+| **エラー** | Databricks では `UNAUTHORIZED_ACCESS ... statusCode: 403`。発行された資格情報を AWS CLI で使うと `no session policy allows the s3:GetObject action` |
+| **範囲** | 汎用バケットの access point でも、ワークスペースと同じリージョンでも別のリージョンでも同じ結果。FSx for ONTAP に固有ではない |
+| **回避策** | 汎用バケットへコピーし、コピーを Unity Catalog で管理する。Instance Profile + boto3 は、Unity Catalog のガバナンスの外でその場を読む（2026-05 の記録） |
+| **サポートケース** | 2026-05-26 に Databricks へ照会。2027-01-02 の再測定では起票していない |
+| **追加ブロッカー** | Databricks ランタイムの seccomp フィルタにより NFS カーネルマウントがブロック（2026-05） |
 
 ### Snowflake — Storage Integration session policy
 
@@ -734,8 +731,8 @@ Databricks と Snowflake はいずれも `AssumeRole` 時に **session policy** 
 
 | プラットフォーム | 読み取り (LIST) | 読み取り (GetObject) | 書き込み | ガバナンスパス |
 |----------|:-----------:|:-----------------:|:-----:|:---------------:|
-| Databricks (Unity Catalog) | ✅ | ❌ ブロック | ❌ ブロック | ブロック（session policy） |
-| Databricks (Instance Profile + boto3) | ✅ | ✅ | ✅ | UC をバイパス |
+| Databricks (Unity Catalog) | ❌（2027-01-02） | ❌ ブロック | ❌ ブロック | ブロック（session policy） |
+| Databricks (Instance Profile + boto3、2026-05) | ✅ | ✅ | ✅ | UC をバイパス |
 | Snowflake (External Stage) | ✅ | ✅ 検証済み | N/A（読み取り専用） | 動作（2026-06-02） |
 | Snowflake (Glue REST 経由 Iceberg) | ✅ | ✅ 検証済み | N/A（外部カタログ） | VENDED_CREDENTIALS（2026-06-05） |
 
