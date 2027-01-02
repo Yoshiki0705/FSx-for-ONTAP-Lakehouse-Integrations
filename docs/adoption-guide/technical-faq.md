@@ -58,6 +58,20 @@ A PoC with actual target files is recommended to validate accuracy for a specifi
 
 ---
 
+### Q: Can I run SQL with Amazon Athena on existing files in an on-premises NFS or SMB share without moving the data?
+
+**A:**
+- Athena cannot read an on-premises share directly. If the files are on an Amazon FSx for NetApp ONTAP volume, attaching S3 Access Points lets Athena query them in place, with no copy. The files must already be on an FSx for ONTAP volume; this repository does not describe how to place on-premises files there ([AWS: Query files with SQL using Amazon Athena](https://docs.aws.amazon.com/fsx/latest/ONTAPGuide/tutorial-query-data-with-athena.html), read 2027-01-03).
+- NFS and SMB users and applications keep writing to the volume. Athena reads the same files through the S3 API (same AWS page).
+- Conditions from the same AWS page:
+  - The access point's network origin is the internet. Athena accesses S3 from managed infrastructure outside your VPC, so a VPC-origin access point rejects its requests, and the `aws:SourceVpc` and `aws:SourceVpce` condition keys cannot be used.
+  - Athena only reads. Query results are written to an S3 results bucket, not to the FSx for ONTAP volume.
+  - The file system user associated with the access point needs read permission on the files being queried.
+- What this repository measured on Athena is in the [Athena integration](../../integrations/athena/README.md) (one run on 2026-05-23: 103 MB Parquet, 5 million rows, 128 MB/s provisioned throughput, 5M rows queried in 2.2 s, peak 54.8 MB/s) and the [Compatibility Matrix](../en/compatibility-matrix.md). Tables registered in the AWS Glue Data Catalog can also be used from Redshift Spectrum, EMR and Glue ETL (same AWS page).
+- For how to choose among Athena, DuckDB, Redshift Spectrum and the other engines, see the [Engine Selection Guide](../en/engine-selection-guide.md).
+
+---
+
 ## Limitations & Constraints
 
 ### Q: What does NOT work with this solution?
