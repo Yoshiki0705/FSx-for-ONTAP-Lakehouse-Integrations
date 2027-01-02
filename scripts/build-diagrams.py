@@ -310,7 +310,7 @@ EN = {
     "上段: ボリュームから汎用バケット": "Top row: volume to general purpose bucket",
     "今回は実施していない向き。以前の記録では 2026-12-08 まで成功、2026-12-21 以降は 403": "Direction not run this time. An earlier record shows success up to 2026-12-08 and 403 from 2026-12-21",
     "下段: 汎用バケットからボリューム": "Bottom row: general purpose bucket to volume",
-    "検証した向き。2027-01-02、ap-northeast-1 で CopyObject が成功": "Direction verified. CopyObject succeeded on 2027-01-02 in ap-northeast-1",
+    "検証した向き。2027-01-02、ap-northeast-1 で CopyObject が成功": "Direction verified. CopyObject succeeded in ap-northeast-1 on 2027-01-02",
 }
 
 DIAGRAMS = [duckdb_routes, databricks_overview, databricks_denial, databricks_staging, databricks_iceberg, s3ap_copy_directions]
