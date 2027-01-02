@@ -19,12 +19,16 @@
 | 何のための構成かを専門用語なしで把握する | [ビジネスガイド](docs/ja/quickstart-business-guide.md) | 5分 |
 | ユースケースに合うエンジンを選ぶ | [エンジン選定ガイド](docs/ja/engine-selection-guide.md) | 10分 |
 | アクセスポイント上の DuckDB（Athena の DuckDB エンジン、拡張、Lambda）を設計・運用する | [DuckDB の設計と運用](docs/ja/duckdb-design-and-operations.md) | 20分 |
+| カタログとしての AWS Context と Unity Catalog を比較する | [AWS Context と Unity Catalog の比較](docs/ja/aws-context-vs-unity-catalog.md) | 15分 |
+| 接続パスごとに使う FSx for ONTAP の機能を確認する | [機能活用マップ](docs/ja/fsx-ontap-feature-utilization-map.md) | 10分 |
 | アーキテクチャの選択肢とトレードオフを比較する | [アーキテクチャ比較](docs/adoption-guide/architecture-comparison-ja.md) | 15分 |
 | S3 AP のディレクトリ設計・性能特性を理解する | [S3 AP 設計考慮事項](docs/ja/s3ap-design-considerations.md) | 15分 |
 | PoC をエンドツーエンドで実行する | [PoC 実行ガイド](docs/implementation-guide/poc-execution-guide-ja.md) | 15分 |
 | ベースインフラをデプロイする | [デプロイガイド](docs/ja/deployment-guide.md) | 30分 |
+| アクセスポイント経由の操作を ONTAP 監査・FPolicy・CloudTrail がどう記録するか、責任分界を確認する | [ガバナンスとコンプライアンス](docs/ja/governance-and-compliance.md) | 15分 |
 | 運用する: ロールバック、Day 2 作業、ONTAP 監査ログの SIEM 連携 | [デプロイガイド — Day 2 運用](docs/ja/deployment-guide.md#day-2-運用) | 15分 |
 | FlexCache / SnapMirror でマルチリージョン配信する | [FlexCache/SnapMirror 考慮事項](docs/ja/s3ap-flexcache-snapmirror-considerations.md) | 15分 |
+| Snowflake からファイルを読み、Iceberg テーブルを書く（エンドツーエンドで検証済み） | [Snowflake Iceberg セットアップ](docs/ja/snowflake-iceberg-setup.md) | 30分 |
 | FSx for ONTAP → Databricks Unity Catalog を接続する | [UC 接続ガイド](docs/ja/fsx-ontap-to-databricks-unity-catalog-guide.md) | 30分 |
 | 非構造化データ（画像/動画/文書）をレイクハウスでガバナンスする | [Databricks FILE 型評価](docs/ja/databricks-file-type-evaluation.md) | 20分 |
 | Databricks 検証の実費を事前に見積もる | [Databricks 検証環境とコスト](docs/ja/databricks-verification-environment-cost.md) | 10分 |
@@ -85,7 +89,7 @@
 | 制約 | 影響 | 回避策 |
 |---|---|---|
 | 条件付き書き込み非対応 (If-None-Match) | Delta Lake はコミットできない（HTTP 501）。Iceberg は Glue Data Catalog のポインタでコミットされ、Athena で小さなテーブルに書けた。Hudi は未検証 | Delta: FSx for ONTAP から読み取り、S3 に書き込み。Iceberg: Athena と Glue Data Catalog を使う。[互換性マトリクス](docs/ja/compatibility-matrix.md)を参照 |
-| Databricks セッションポリシーが S3 AP ARN を拒否 | Unity Catalog External Location がブロック | DataSync → S3、または OpenSharing（分析中） |
+| Databricks セッションポリシーが S3 AP ARN を拒否 | Unity Catalog External Location の読み取りが拒否 | DataSync → S3、または OpenSharing（provider 側は検証済み、Unity Catalog のネイティブ recipient は未検証） |
 | 同一リージョン要件 | 分析エンジンと FSx for ONTAP を同一リージョンに配置 | [リージョン設計ガイド](docs/ja/region-design-guide.md) |
 | ONTAP S3 object-store-server と S3 AP の競合 | 同一 SVM に共存不可 | 別 SVM を使用 |
 | AD 参加済み SVM の S3 AP は DC 接続が必須 | AD 不通時にデータ操作が失敗 | [AD 統合メモ](docs/en/fsx-ontap-s3ap-networking.md) |

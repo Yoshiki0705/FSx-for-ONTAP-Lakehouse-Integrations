@@ -101,7 +101,7 @@ Problems:
 ### AI Path: Mosaic AI (Vision), Vector Search (RAG), Model Serving (Whisper)
 
 ### Constraints
-- UC Volume requires S3 backend (cannot register FSx for ONTAP S3 AP directly)
+- UC Volume requires S3 backend (an external volume on an FSx for ONTAP S3 AP can be created but reads are denied; BLK-001)
 - UC Row Filter / Column Mask NOT enforced on external engines
 - Lake Formation required for external engine governance
 

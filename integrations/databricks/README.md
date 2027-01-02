@@ -2,9 +2,9 @@
 
 🌐 **English** | [日本語](docs/ja/README.md)
 
-> **Validation Status: Experimental — S3 AP Not Supported by UC (Confirmed)**
+> **Validation Status: Experimental — On S3 Access Points, UC Registration Succeeds and Reads Are Denied (Measured 2026-08-12)**
 > - Unity Catalog External Locations do not currently read S3 Access Point paths: registration succeeds and the read is what fails, because the down-scoped session policy Unity Catalog issues carries a bucket-form ARN (measured here 2026-08-12). The `access_point` field is not in current documentation and has been removed from documentation.
-> - The partial success observed (root-level listing, explicit file read) is "a side effect of incomplete internal handling, not a supported code path."
+> - The partial success observed (root-level listing, explicit file read) occurs because those operations do not go through the denied path (measured here 2026-08-12). It is not a documented, supported path.
 > - Instance Profile + boto3 succeeded only as a controlled driver-node PoC.
 > - Kernel NFS mount from Databricks Dedicated cluster was blocked by a local runtime boundary in the tested environment.
 > - This repository does not claim production support for Databricks + FSx S3 Access Points.
@@ -62,7 +62,7 @@ Understanding Databricks' storage and ingestion concepts is essential for evalua
 > **Partner Quick Reference**: If your customer asks "Can Databricks read our NAS data via S3 Access Points?" — the answer is "partially, with limitations." File-level read works under UC governance, but table creation and directory listing are blocked. For governed analytics on NAS data today, recommend Snowflake External Table or Athena. For Databricks-specific workloads, recommend staged ingestion to S3 → UC Managed Table (see [Recommended Architecture Pattern](#recommended-architecture-pattern-today)). If the customer already uses Databricks, the FPolicy → Lambda → S3 → Auto Loader pattern preserves full UC governance on ingested data.
 
 > **Partner Quick Reference (OpenSharing)**: If your customer asks "Can Databricks read our FSx for ONTAP data via **OpenSharing**?" — the first-line answer:
-> - **Protocol layer is verified**: OpenSharing OSS reference server → STS credential vending → S3 AP read (re-confirmed 2026-07). Reproducible implementation: [opensharing-server](https://github.com/Yoshiki0705/FSx-for-ONTAP-Lakehouse-Integrations/tree/main/integrations/opensharing-server).
+> - **Protocol layer is verified**: OpenSharing OSS reference server → STS credential vending → S3 AP read (re-confirmed 2026-07; credential scope re-checked on a live access point 2026-12-31). Reproducible implementation: [opensharing-server](https://github.com/Yoshiki0705/FSx-for-ONTAP-Lakehouse-Integrations/tree/main/integrations/opensharing-server).
 > - **Native recipient in Databricks UC (Foreign Volume/Table recognition) is pending** (expected via the year-end Storage Ecosystem partner delivery).
 > - **What works today**: a notebook-mediated PoC (`requests` + `boto3` → credential vending → S3 AP read → optionally write to a UC table). On a trial (Serverless-only) workspace, watch for notebook-compute activation issues — that is *environment-specific*, not a general Databricks Serverless limitation.
 > - **If governed ingestion is needed in production today**, use the established DataSync → S3 → UC managed table path.
@@ -444,7 +444,7 @@ so retained for ONTAP REST API access and future re-verification.
 | Approach | Result | Notes |
 |----------|--------|-------|
 | S3 AP + Unity Catalog | ❌ | Session policy does not support S3 AP ARN |
-| S3 AP + Unity Catalog (`access_point` field) | ⚠️ Not GA | `access_point` field never released as GA; partial success is side effect of not traversing the denied path (measured here 2026-08-12) |
+| S3 AP + Unity Catalog (`access_point` field) | ⚠️ Not documented | `access_point` field is not in current documentation (checked 2026-12-31); partial success is a side effect of not traversing the denied path (measured here 2026-08-12) |
 | S3 AP + boto3 (Managed VPC) | ❌ | IMDS blocked |
 | NFS mount (Managed VPC) | ❌ | Egress restriction + seccomp |
 | NFS mount (Customer VPC) | ❌ | seccomp filter blocks NFS mount |

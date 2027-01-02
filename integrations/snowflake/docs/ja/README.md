@@ -162,7 +162,7 @@ Amazon FSx for NetApp ONTAP（FSx for ONTAP）の S3 Access Point を Snowflake 
 | S3 Event Notifications | ❌ | `GetBucketNotificationConfiguration` は非対応。FPolicy は access point 経由の書き込みを検知しない（取り込みの節の注記を参照） |
 | Object Versioning | ❌ | |
 
-> ℹ **Pre-signed URL**: 以前の版は、AWS が Presign を非対応と記載していると書いていました。AWS の互換表は現在、対応済みと記載しています。署名付き URL は Snowflake のクエリガバナンスの外の経路です。Snowflake の権限の下に置きたいアクセスには、`BUILD_SCOPED_FILE_URL` を使ってください。
+> ℹ **Pre-signed URL**: AWS の API 対応表は `Presign` を Supported としており（2027-01-01 と 2027-01-02 に読みました。以前の版は「Not supported」）、`GET_PRESIGNED_URL()` も動作することを確認しています。署名付き URL は Snowflake のクエリガバナンスの外の経路です。URL は有効期限まで署名者の権限で使えるため、署名できる主体と有効期限を管理してください。Snowflake の権限の下に置きたいアクセスには、`BUILD_SCOPED_FILE_URL` を使ってください。
 
 > ⚠ **TO_FILE**: 2026-05 は、旧関数の `TO_FILE()` がこのステージで "Remote file not found" を返し、回避策は SNOWFLAKE_SSE 暗号化の内部ステージへの `COPY FILES` でした。2027-01-02 は、WINDOWS 型と UNIX 型の access point のどちらでも、`AI_COMPLETE` の `TO_FILE('@stage', path)` が 2 つのモデルで PNG を直接読み、`AI_PARSE_DOCUMENT` が PDF を直接読みました。`AWS_ACCESS_POINT_ARN` を付けて**いない**ステージでは、同じ呼び出しがエラー 100112（`Remote file '...' was not found ... The required credentials may be missing or invalid`）を返し、`LIST` と Directory Table は動きました。2026-05 の失敗のエラー文は、ARN なしのステージが現在返すものと一致します。2026-05 のステージに ARN がなかったのか、その後にサービスが変わったのかは分かりません。Snowflake のリリースノートには、access point に触れない関連の変更が 2 件あります。外部ステージのドキュメントを扱う `AI_COMPLETE`（2026-04-02）と、暗号化されたステージに対する `AI_EXTRACT` と `AI_PARSE_DOCUMENT`（2026-08-20）です。現行のドキュメントは、メディアファイルを処理する関数の多くにサーバー側暗号化のステージが必要だと書いていますが、ここで使ったステージに `ENCRYPTION` の設定はありませんでした（[Cortex AI Functions: Multimodal](https://docs.snowflake.com/en/user-guide/snowflake-cortex/ai-multimodal)、2027-01-02 に確認）。ログ: [../../../../verification-pack/snowflake/evidence/2027-01-02/x-additional-log.md](../../../../verification-pack/snowflake/evidence/2027-01-02/x-additional-log.md)、[../../../../verification-pack/snowflake/evidence/2027-01-02/release-notes-research.md](../../../../verification-pack/snowflake/evidence/2027-01-02/release-notes-research.md)。
 
@@ -457,7 +457,7 @@ cp params.example.json params.json  # 編集: S3AccessPointArn を設定
 以下の制限事項は、FSx for ONTAP S3 AP を Snowflake External Stage として使用した場合に観測されたものです:
 
 1. **ListObjectsV2 のレイテンシ**: 5,000 オブジェクトまでで標準 S3 の 1.3〜1.4 倍、10,000 と 20,000 オブジェクトで 0.7 倍。以前の「数十秒〜数分」は再現しなかった。20,000 を超える規模は未測定
-2. **Pre-signed URL**: AWS は、この access point で Presign を対応済みと記載しています。`GET_PRESIGNED_URL()` は動作する URL を生成しました。署名付き URL は Snowflake のクエリガバナンスを通りません
+2. **Pre-signed URL**: AWS の API 対応表は `Presign` を Supported としており（2027-01-01 と 2027-01-02 に読みました。以前の版は「Not supported」）、`GET_PRESIGNED_URL()` は動作する URL を生成しました。URL は有効期限まで署名者の権限で使えるため、署名できる主体と有効期限を管理する。署名付き URL は Snowflake のクエリガバナンスを通りません
 3. **S3 Event Notifications 非サポート（FSx for ONTAP S3 AP 側の制限）**: FSx for ONTAP S3 AP が S3 Event Notifications をサポートしないため、Snowpipe の自動取り込みトリガーが不可（Task を使う定期実行で代替。FPolicy は access point 経由の書き込みを検知しない）
 4. **最大アップロードサイズ**: 50 GiB（Multipart Upload 対応）
 5. **AUTO_REFRESH 不可**: S3 Event Notifications に依存するため利用不可。手動 REFRESH または Snowflake Task でスケジュール実行が必要

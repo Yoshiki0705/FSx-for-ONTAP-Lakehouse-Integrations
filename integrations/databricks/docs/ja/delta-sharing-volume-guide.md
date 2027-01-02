@@ -481,7 +481,7 @@ FROM read_files(
 
 **UC Volume は非構造化データの「変換なし」パス**です — ファイルは元の形式のまま、UC でガバナンスされ、SQL (`read_files`)、Python (`dbutils.fs`)、AI 関数 (`ai_query`, `ai_parse_document`) でアクセス可能です。
 
-FSx for ONTAP のブロッカーはファイル形式ではありません — **UC が FSx for ONTAP S3 AP をストレージロケーションとして登録できない**ことです。これが解決されれば（Databricks 機能開発）、FSx for ONTAP 上のファイルはフォーマット変換なしで UC Volume を通じて直接アクセスできるようになります。
+FSx for ONTAP のブロッカーはファイル形式ではありません — **FSx for ONTAP S3 AP 上の UC External Location を通した読み取りが拒否される**ことです（登録は成功する。BLK-001、2026-08-12 実測）。これが解決されれば（Databricks 機能開発）、FSx for ONTAP 上のファイルはフォーマット変換なしで UC Volume を通じて直接アクセスできるようになります。
 
 ### Databricks 上での非構造化ファイルのレンダリング・閲覧
 
@@ -788,7 +788,7 @@ OpenSharing
 | ステップ | FSx for ONTAP S3 AP 単独では不十分な理由 |
 |---------|---|
 | Delta コミットログの書き込み | FSx for ONTAP S3 AP で条件付き書き込みが非サポート |
-| UC への登録 | UC External Location が S3 AP ARN を非サポート |
+| UC への登録 | 登録は成功するが、払い出されるセッションポリシーにより読み取りが拒否される（BLK-001、2026-08-12 に訂正） |
 | マルチクラスター安全性 | FSx for ONTAP S3 AP 用の DynamoDB LogStore 相当がない |
 | OpenSharing | UC 登録テーブルまたはサポートされたストレージ上の有効な Delta Table が必要 |
 

@@ -4,9 +4,9 @@
 
 🌐 [English](../../README.md) | **日本語**
 
-> **検証ステータス: 実験的 — S3 AP は UC で非サポート（確認済み）**
+> **検証ステータス: 実験的 — S3 Access Points では UC の登録は成功し、読み取りが拒否される（2026-08-12 実測）**
 > - Unity Catalog External Location は S3 Access Point のパスを読み取れません。登録は成功し、通らないのは読み取りです（Unity Catalog が払い出す down-scoped セッションポリシーがバケット形式 ARN のため。2026-08-12 実測）。`access_point` フィールドは現行ドキュメントに存在せず、削除されています。
-> - 観測された部分的成功（ルートレベルの一覧取得、明示的ファイル読み取り）は「不完全な内部処理の副作用であり、サポートされたコードパスではない」とのことです。
+> - 観測された部分的成功（ルートレベルの一覧取得、明示的ファイル読み取り）は、それらの操作が拒否される経路を通らないために起きる（2026-08-12 実測）。文書化された、サポート対象の経路ではない。
 > - Instance Profile + boto3 は、制御されたドライバーノード PoC としてのみ成功しました。
 > - 本リポジトリは Databricks + FSx S3 Access Points の本番サポートを主張するものではありません。
 
@@ -93,7 +93,7 @@ Databricks のストレージと取り込みの概念を理解することが、
 > **パートナー向けクイックリファレンス**: 利用者から「Databricks で NAS データを S3 Access Points 経由で読めますか？」と聞かれた場合 — 答えは「部分的に可能だが制限あり」。ファイルレベルの読み取りは UC ガバナンス下で動作するが、テーブル作成とディレクトリ一覧はブロックされている。NAS データに対するガバナンス付き分析には、現時点で Snowflake External Table または Athena を推奨。Databricks 固有のワークロードには、S3 へのステージング取り込み → UC マネージドテーブルを推奨（[推奨アーキテクチャパターン](#推奨アーキテクチャパターン現時点)参照）。利用者が既に Databricks を使用している場合、FPolicy → Lambda → S3 → Auto Loader パターンで取り込みデータに完全 UC ガバナンスを維持可能。
 
 > **パートナー向けクイックリファレンス(OpenSharing)**: 利用者から「Databricks で **OpenSharing** 経由で FSx for ONTAP のデータを読めますか?」と聞かれた場合の一次回答:
-> - **プロトコル層は検証済み**: OpenSharing OSS リファレンスサーバー → STS credential vending → S3 AP 読み取り(2026-07 再確認)。再現可能な実装は [opensharing-server](https://github.com/Yoshiki0705/FSx-for-ONTAP-Lakehouse-Integrations/tree/main/integrations/opensharing-server)。
+> - **プロトコル層は検証済み**: OpenSharing OSS リファレンスサーバー → STS credential vending → S3 AP 読み取り(2026-07 再確認。credential のスコープは 2026-12-31 に実際のアクセスポイントで再確認)。再現可能な実装は [opensharing-server](https://github.com/Yoshiki0705/FSx-for-ONTAP-Lakehouse-Integrations/tree/main/integrations/opensharing-server)。
 > - **Databricks ネイティブ recipient(UC Foreign Volume/Table 認識)は実装待ち**(年末の Storage Ecosystem パートナー提供見込み)。
 > - **今できること**: notebook 経由の PoC(`requests` + `boto3` で cred vending → S3 AP 読み取り → 必要に応じて UC テーブル書き込み)。trial(Serverless only)ワークスペースでは compute 起動事象に注意 — これは *環境固有* であり Databricks Serverless 一般の制限ではない。
 > - **本番でガバナンス付き取り込みが今必要**なら、従来どおり DataSync → S3 → UC マネージドテーブル。

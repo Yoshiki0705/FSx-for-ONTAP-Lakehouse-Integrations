@@ -6,8 +6,8 @@ Pre-signed URL Accessibility Test Script
 Tests that GET_PRESIGNED_URL() generates valid, accessible URLs from
 Snowflake Directory Tables backed by FSx for ONTAP S3 Access Points.
 
-NOTE: AWS documentation states that Presign is "Not supported" for FSx for ONTAP S3
-Access Points. However, testing confirms it works in practice with FSx for ONTAP S3 AP.
+NOTE: AWS lists Presign as Supported for FSx for ONTAP S3 Access Points (read 2027-01-01;
+earlier versions of the table said "Not supported"). Testing confirms it works with FSx for ONTAP S3 AP.
 
 Checks:
   - GET_PRESIGNED_URL generates valid URLs from Directory Table

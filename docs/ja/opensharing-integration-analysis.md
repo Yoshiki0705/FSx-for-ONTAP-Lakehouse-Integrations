@@ -75,7 +75,13 @@ OpenSharing 仕様は公開されている（[OpenSharing-IO/OpenSharing](https:
 
 **Credential vending**: AWS では標準 STS 一時クレデンシャル（`accessKeyId` + `secretAccessKey` + `sessionToken`）を `expirationTime` 付きで発行。Azure（SAS）、GCP（OAuth）、Cloudflare R2 も定義済み。AWS パスは本リポジトリの過去検証済み `GetObject` アクセスと整合する。
 
-**Volumes（非構造化）— proposal 段階**: `Volume` asset はディレクトリの `storageLocation`（例 `s3://bucket/path/`）を共有し、**STS credential のみ**を発行（presigned URL モードなし）。これは FSx for ONTAP の非構造化ペイロード（画像・動画・ドキュメント）の自然な接続点であり、本リポジトリのメタデータカタログの取り組みと接続する。現行の connector はテーブルが先行対応で、volumes は進行中。
+**Volumes（非構造化）— 仕様として確定（2026-12-31 時点）**: `Volume` asset はディレクトリの `storageLocation`（例 `s3://bucket/path/`）を共有し、**STS credential のみ**を発行（presigned URL モードなし）。この節を最初に書いた時点で `VOLUMES.md` は提案だったが、上流の「Specify volume sharing」（PR #240、2026-12-21 マージ）で正式な仕様になった。`temporary-volume-credentials` の credential に関する規則は次のとおり。
+
+- **スコープ**: `storageLocation` とその配下の読み取りと一覧のみ。書き込みは不可。スコープは `/` で終わるため、`s3://bucket/vol1` の credential は `s3://bucket/vol10/` に届かない。
+- **有効期間**: 1 時間以内を推奨。発行済みの credential は自身の `expirationTime` まで有効で、volume や recipient を外した影響は、発行済み credential については期限切れの時点で現れる。
+- **S3 Access Points**: `CREDENTIALS.md` に「Scoping AWS credentials to an S3 Access Point」の節があり、セッションポリシーが必要とするアクセスポイント ARN の形を示している（下の Reference Server の補足を参照）。
+
+これは FSx for ONTAP の非構造化ペイロード（画像・動画・ドキュメント）の自然な接続点であり、本リポジトリのメタデータカタログの取り組みと接続する。上流リポジトリの volumes 向けクライアント（Java と Python の検出系・credential 系）は、執筆時点で Pull Request として進行中で、状況は本リポジトリではなく上流で追う。
 
 > これらは仕様レベルの事実である。FSx for ONTAP バックエンド（S3 Access Point またはネイティブ ONTAP S3）に対して仕様どおり動作するかは、段階的検証アクティビティで確認する。
 
@@ -107,7 +113,7 @@ OpenSharing プロトコルの `dir` access mode（サーバーが presigned URL
 |------|------|------|
 | **FSx for ONTAP S3 AP への Delta/Iceberg トランザクショナル write** | ❌ 依然ブロック | Conditional writes（`If-None-Match`）が 501 を返す。atomic rename 非対応。FSx for ONTAP S3 AP の製品レベル制限であり、OpenSharing とは無関係 |
 | **Databricks から S3 Tables の Foreign Iceberg 読み取り** | ❌ 依然ブロック | External Location 検証が S3 Tables 内部バケットを拒否（HeadBucket 失敗）。本 credential vending テストとは無関係 |
-| **Databricks UC による FSx for ONTAP S3 AP の read** | ❌ 依然ブロック | UC External Location の `access_point` field は 2026-05-24 のテストで部分的な read に成功したが、2026-05-26 に Databricks Support が同フィールドは GA ではなく S3 AP は UC のサポート対象外であること、部分的成功は「不完全な内部処理の副作用でありサポートされたコードパスではない」ことを確認（[詳細](../../integrations/databricks/README.md#where-the-denial-originates)）。本日の STS テストは *OpenSharing recipient* という別経路の検証 |
+| **Databricks UC による FSx for ONTAP S3 AP の read** | ❌ 依然ブロック | UC External Location の `access_point` field は 2026-05-24 のテストで部分的な read に成功したが、2026-08-12 の再測定では、同フィールドは現行ドキュメントに存在せず、登録は成功して読み取りが拒否される。部分的成功は拒否される経路を通っていないための副作用（[詳細](../../integrations/databricks/README.md#where-the-denial-originates)）。本日の STS テストは *OpenSharing recipient* という別経路の検証 |
 
 ### アーキテクチャの明確化
 
@@ -241,10 +247,21 @@ OpenSharing Volumes API の軽量 OSS 参照実装を開発し、本環境の FS
 
 - **場所**: [`integrations/opensharing-server/`](../../integrations/opensharing-server/)
 - **スコープ**: Volumes API（非構造化データの credential vending）
-- **テスト**: 12/12 PASS（API コントラクト + E2E FSx for ONTAP S3 AP）
+- **テスト**: 2026-06-29 に 12/12 が通過（API コントラクト + E2E FSx for ONTAP S3 AP）。credential のスコープと share・schema エンドポイントの単体テストは後から追加した。2026-12-31 に、Lambda 上で FSx for ONTAP S3 Access Points のエイリアスに対してスコープを 1 回再確認した（サーバーの README を参照）
 - **重要な発見**: S3 AP の ARN 形式には特定の IAM ポリシーパターン（`arn:aws:s3:*:*:accesspoint/*/object/<prefix>*`）が必要 — 標準バケット ARN パターンでは失敗
 
 本実装は検証中に発見した S3 Access Point 固有の IAM ポリシーパターンを文書化しており、S3 互換バックエンドを対象とする他の実装者の参考となりうる。
+
+**上流での対応（2026-12-31）**: ARN の発見は、文書化の提案つきで OpenSharing の issue #6 として上流に報告した。メンテナーの見解は、volume の ARN と IAM ロールはカタログの持ち物で、OpenSharing が知るのは `storageLocation` と名前だけなので、文書の問題として扱う、というものだった。上流 `main` の `CREDENTIALS.md` には「Scoping AWS credentials to an S3 Access Point」の節が入っており、issue #6 は PR #240 と同じ 2026-12-21 にクローズされた。この点について、本リポジトリから上流へ出す追加の変更はない。
+
+Reference Server のセッションポリシーと、仕様の credential 規則の比較（`src/credentials.py` と `config/volumes.example.yaml` を読んだ結果。「スコープは `/` で終わる」の行は、2026-12-31 に実際の FSx for ONTAP S3 Access Points のエイリアスで 1 回実行しており、結果は[サーバーの README](../../integrations/opensharing-server/README.md)にある）:
+
+| 仕様の規則 | Reference Server | 備考 |
+|-----------|------------------|------|
+| 読み取りと一覧のみ、書き込み不可 | `s3:GetObject` と `s3:ListBucket`（標準バケットでは `s3:GetObjectVersion` も） | 一致 |
+| スコープは `/` で終わる | ポリシーは `<prefix>*` を使う。修正前は、末尾に `/` のないレジストリの `storage_location` が `vol10` のような兄弟プレフィックスにも一致していた。修正では、ポリシーを組み立てるときに `/` を補う | 例のレジストリ項目はすでに `/` で終わる。修正は `main` に入っている（Pull Request #222） |
+| アクセスポイントの ARN を指定する | `arn:aws:s3:*:*:accesspoint/*/...`（任意のアクセスポイント、アカウント、リージョン） | 1 つのアクセスポイントを名指しするより広い。vending ロール自身の権限が上限になる |
+| 有効期間 1 時間以内を推奨 | 既定 900 秒（`credential_duration_seconds`） | 推奨の範囲内 |
 
 ---
 
@@ -258,7 +275,7 @@ OpenSharing Volumes API の軽量 OSS 参照実装を開発し、本環境の FS
 
 | レイヤー | ステータス | エビデンス |
 |-------|--------|----------|
-| プロトコル仕様（Volumes） | ✅ 完成 | [OpenSharing-IO/OpenSharing](https://github.com/OpenSharing-IO/OpenSharing) `spec/protocols/VOLUMES.md` |
+| プロトコル仕様（Volumes） | ✅ 完成（上流で 2026-12-21 に確定、PR #240） | [OpenSharing-IO/OpenSharing](https://github.com/OpenSharing-IO/OpenSharing) `spec/protocols/VOLUMES.md` |
 | プロバイダーサーバー（FSx for ONTAP S3 AP） | ✅ 検証済み | 本リポジトリ: 11 形式、プレフィックス分離、認証情報の有効期限 |
 | UC レシーバー — Tables（D2D） | ✅ GA | Databricks ドキュメント |
 | UC レシーバー — Volumes（D2D） | ✅ GA | `ALTER SHARE ADD VOLUME` に対応 |

@@ -4,9 +4,9 @@
 
 ## Why This Exists
 
-The OpenSharing specification (Linux Foundation, June 2026) defines a Volumes API for sharing unstructured file collections via temporary cloud credentials. As of June 2026, **no open-source server implements this API**. The only available implementation is built into the Databricks platform.
+The OpenSharing specification (Linux Foundation, June 2026) defines a Volumes API for sharing unstructured file collections via temporary cloud credentials. When this server was written (June 2026), no open-source server implemented that API and the only implementation was built into the Databricks platform. That has changed: the upstream OpenSharing project's own reference server (Java) now serves volumes (upstream pull requests #228 and #229, merged December 2026), and upstream is adding Java and Python volume clients. This repository has not evaluated the upstream server.
 
-This reference server fills the gap: a standalone, vendor-neutral server that any storage operator can run to share data via the OpenSharing protocol.
+This server is a smaller, separate implementation for one situation: a Python (FastAPI) server that runs on AWS Lambda and vends prefix-scoped STS credentials for S3-compatible backends, including FSx for ONTAP S3 Access Points. Use it as a worked example of the S3 Access Points credential-scoping pattern, or as a starting point. It serves volumes only; if you need tables, a persistent catalog or the upstream feature set, start from the upstream server.
 
 ## What It Does
 
@@ -183,17 +183,63 @@ This is required because S3 AP aliases are resolved to AP ARNs during IAM evalua
 Standard bucket ARN patterns (`arn:aws:s3:::<bucket>/<key>`) do **not** work with S3 Access Points.
 See [AWS docs: S3 AP aliases](https://docs.aws.amazon.com/AmazonS3/latest/userguide/access-points-alias.html).
 
+The credential scope ends at a `/`, as `VOLUMES.md` requires, so credentials for a volume at
+`s3://<alias>/vol1` do not reach `s3://<alias>/vol10/`. The server appends the slash when it builds the policy,
+so a `storage_location` written without one (`.../vol1`) is scoped as `vol1/`. The location returned to
+recipients in `storageLocation` is left as configured.
+
+The upstream specification now documents the same point: see "Scoping AWS credentials to an S3 Access Point" in
+[`CREDENTIALS.md`](https://github.com/OpenSharing-IO/OpenSharing/blob/main/spec/protocols/CREDENTIALS.md)
+(this finding was reported as upstream issue #6, closed 2026-12-21).
+
 ## API Endpoints (OpenSharing Volumes spec)
 
 | Method | Path | Description |
 |--------|------|-------------|
 | GET | `/api/v1/shares` | List shares |
+| GET | `/api/v1/shares/{share}` | Get share metadata |
+| GET | `/api/v1/shares/{share}/schemas` | List schemas in a share |
 | GET | `/api/v1/shares/{share}/all-volumes` | List all volumes in a share |
 | GET | `/api/v1/shares/{share}/schemas/{schema}/volumes` | List volumes in a schema |
 | GET | `/api/v1/shares/{share}/schemas/{schema}/volumes/{volume}` | Get volume details |
 | POST | `/api/v1/shares/{share}/schemas/{schema}/volumes/{volume}/temporary-volume-credentials` | Generate scoped STS credentials |
 | GET | `/api/v1/profile/{recipient}` | Generate credential profile for Databricks `CREATE PROVIDER` |
 | GET | `/health` | Health check |
+
+### Coverage of the upstream OpenSharing protocol
+
+The server implements the recipient-side calls needed to discover and read volumes. It serves no tables, Iceberg REST catalog, or
+other asset types. Paths are relative to the profile's `endpoint`, so set `endpoint` to `https://<host>/api/v1`.
+
+| Upstream API (spec file) | Status here | Notes |
+|---|---|---|
+| List Shares (`SHARES.md`) | Implemented | Returns one page; `maxResults` and `pageToken` are accepted and ignored |
+| Get Share (`SHARES.md`) | Implemented | Returns `name` and `comment` only (`id`, `displayName`, `properties` are optional in the spec) |
+| List Schemas in a Share (`SCHEMAS.md`) | Implemented | One page, no `nextPageToken` |
+| List All Volumes, List Volumes in a Schema, Get Volume (`VOLUMES.md`) | Implemented | `shareId` (optional in the spec) is not returned |
+| Generate Temporary Volume Credentials (`VOLUMES.md`) | Implemented for AWS credentials | Azure SAS, GCP OAuth token and R2 credentials are not issued |
+| Tables, Iceberg REST catalog, other asset types | Not implemented | Out of scope for this server |
+
+Checked against the upstream Python client at upstream commit `59cfab5` (pull request #311, discovery only), run locally against this
+server with the example registry and no AWS calls. `list_shares`, `get_share`, `list_schemas`, `list_all_assets` and `list_assets`
+for volumes, and `get_asset` for a volume all succeeded. Credential vending through the upstream client was not run: the Python
+credential client (upstream pull request #313) was not merged at that commit.
+The upstream client API is documented as unreleased, so re-check after it changes.
+
+Live check (2026-12-31, ap-northeast-1, one run): the server with this change and the slash fix ran on Lambda against a new FSx for ONTAP
+S3 Access Point on a 1 GB test volume (UNIX identity, since removed). The volume was registered as `s3://<alias>/vol1`, without a trailing
+slash. The upstream client's `get_share`, `list_schemas` and volume listing succeeded against the Function URL. Credentials
+requested with a plain HTTP POST then behaved as follows:
+
+| Request with the vended credentials | Result |
+|---|---|
+| `GetObject` `vol1/a.txt`, `vol1/sub/b.txt` | Allowed |
+| `ListObjectsV2` with prefix `vol1/` | Allowed |
+| `GetObject` `vol10/secret.txt` | `AccessDenied` |
+| `ListObjectsV2` with prefix `vol10/` | `AccessDenied` |
+| `PutObject` `vol1/new.txt` | `AccessDenied` |
+
+This shows the scope stops at the slash on a live access point alias. It does not cover a Windows-type identity, other prefix depths, or load.
 
 ## Configuration
 

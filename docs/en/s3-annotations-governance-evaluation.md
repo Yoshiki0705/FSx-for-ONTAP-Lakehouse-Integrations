@@ -201,7 +201,7 @@ This repository already records the constraint between Databricks Unity Catalog 
 
 - **A UC External Location on an S3 AP registers, but reads through it are not authorised** (mechanism measured here 2026-08-12, with a native-S3 control; evidence tier: **Verified**). The vended down-scoped session policy is written in bucket-style ARNs, which never match the access point ARN AWS authorises against
 - **Root cause**: the **session policy** Databricks generates when vending credentials does not carry S3 AP ARNs → creation succeeds, and every read through the location is denied
-- The `access_point` field was **never released as GA** and was removed from docs. Partial success is "not a supported code path."
+- The `access_point` field is not in current Databricks documentation (checked 2026-12-31); whether it was ever released is not established. The partial success is a side effect of not traversing the denied path (measured 2026-08-12).
 - Instance Profile + boto3 can read but **fully bypasses UC governance** (PoC only)
 
 > There is **no record of a statement attributed to a "Databricks Product Manager"** by name/title. The technical core is recorded via the Support confirmation above. This evaluation considers what the newly announced S3 Annotations / S3 Metadata can propose for that challenge.

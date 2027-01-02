@@ -22,7 +22,7 @@
 
 ### Q2: Presigned URL は使えるか？
 
-**A**: 技術的には動作します（クライアント側の署名計算であり、サーバーは通常のリクエストとして処理）。ただし AWS は公式に「非サポート」としており、安定性を保証していません。**本番環境では依存しないでください。**
+**A**: 使えます。AWS の [S3 access point のオブジェクト API 対応表](https://docs.aws.amazon.com/fsx/latest/ONTAPGuide/access-points-for-fsxn-object-api-support.html)は、FSx for ONTAP ボリュームに接続したアクセスポイントで `Presign` を **Supported** としています（2027-01-01 に読みました）。以前の版は「Not supported」でしたが、2026-05-22 の本リポジトリの検証では、当時から presigned GET が動作しました。署名はクライアント側の計算で、サーバーには対応済みの `GetObject` として届くためです。presigned URL は有効期限まで署名者の権限で使えるので、署名できる主体と URL の有効期限を管理してください。
 
 ### Q3: SnapMirror S3 の扱い
 
@@ -226,7 +226,7 @@ aws athena start-query-execution \
 | ListObjectsV2 レイテンシ | 2026-08-05 再測定: 10〜5,000 オブジェクトでネイティブ S3 比 **1.3〜1.4 倍**（5,000 件では 0.9 倍）。2026-09-14 に 10,000 件と 20,000 件へ拡張し、いずれも **0.7 倍**。フラット構造・ネスト構造とも同様で、当初の目標（100 ファイル未満で 1 秒未満、1,000 ファイル未満で 3 秒未満）の範囲内。従来引用していた 30-80 倍は再現せず、撤回しました。1 ディレクトリ 20,000 オブジェクトを超える場合の挙動は未測定。 | 2026-08-05 再測定（[エビデンス](../../verification-pack/s3ap-list-latency/evidence/2026-08-05/benchmark-result.yaml)） |
 | S3 Event Notifications なし | S3 Event Notifications（s3:ObjectCreated 等）は非サポート。Snowpipe auto-ingest と Auto Loader ファイル通知モードを阻害。機能要望提出済み（2026年5月）。代替: スケジュールポーリング、または ONTAP ネイティブ監査ログ（AP 経由の操作を Source=HTTP / Source=S3 で記録）。**FPolicy → Lambda は代替になりません**: AP 経由の書き込みは FPolicy 通知を発火しません（実測 2026-08-26 / ONTAP 9.18.1P3D1）。 | [API サポート](https://docs.aws.amazon.com/fsx/latest/ONTAPGuide/access-points-for-fsxn-object-api-support.html) |
 | SnapMirror S3 なし | SnapMirror S3（ONTAP S3 バケット → AWS S3 レプリケーション）は FSx for ONTAP では使えません。`snapmirror object-store` コマンドと `/api/cloud/targets` REST API がいずれも拒否されます（2026-05 自環境で確認）。意図的な無効化か未実装かは `open`。検証済み同期メカニズムとして AWS DataSync（NFS → S3）を使用。 | 2026年5月検証 |
-| Presigned URLs: 公式には非サポート | Presigning はクライアント側の署名計算であり、サーバー側の操作ではない。サポートされている操作（例: GetObject）の Presigned URLs は、サーバーが標準の署名付きリクエストとして認識するため実際には動作する。ただし、AWS はこれを「非サポート」としており、安定性を保証していない。**本番環境では依存しないこと。** | [API サポート](https://docs.aws.amazon.com/fsx/latest/ONTAPGuide/access-points-for-fsxn-object-api-support.html)、2026-05-22 自環境で確認 |
+| Presigned URLs: Supported | AWS は `Presign` を FSx for ONTAP ボリュームのアクセスポイントで Supported としている（2027-01-01 に確認）。以前の版は「Not supported」だった。Presigning はクライアント側の署名計算で、サーバーが受けるのは標準の署名付き `GetObject` である。 | [API サポート](https://docs.aws.amazon.com/fsx/latest/ONTAPGuide/access-points-for-fsxn-object-api-support.html)、2026-05-22 自環境で確認 |
 | ListObjectVersions: 公式には非サポート | VersionId="null" で結果を返す（バージョニング未設定の S3 バケットと同じ動作）。機能的には ListObjectsV2 をバージョニングスキーマでラップしたものと同等。AWS は「非サポート」としている — **代わりに ListObjectsV2 を使用すること。** | [API サポート](https://docs.aws.amazon.com/fsx/latest/ONTAPGuide/access-points-for-fsxn-object-api-support.html)、2026-05-22 自環境で確認 |
 | ストレージクラス: FSX_ONTAP のみ | 他のストレージクラスは指定不可 | [API サポート](https://docs.aws.amazon.com/fsx/latest/ONTAPGuide/access-points-for-fsxn-object-api-support.html) |
 | 暗号化: SSE-FSX のみ | AWS KMS マネージド、透過的な保存時暗号化 | [API サポート](https://docs.aws.amazon.com/fsx/latest/ONTAPGuide/access-points-for-fsxn-object-api-support.html) |
@@ -358,9 +358,9 @@ Lakehouse テーブルフォーマット（Delta Lake、Apache Iceberg、Apache 
 | **Amazon EMR Serverless** | Delta Lake | 読み取り | ⚠️ 実験的 | Delta Lake Spark ライブラリ | ログ読み取りは動作 |
 | **Amazon EMR Serverless** | Delta Lake | Write/MERGE | ❌ 非サポート | — | コミットプロトコルにアトミック rename が必要 |
 | **Databricks** | Parquet/CSV | 読み取り（External Location） | ⚠️ 登録は可・読み取りは不可 | 2026-08-12 | **2026-08-12 に訂正。** External Location と External Volume は S3 AP エイリアスに対して作成できる（UC 自身の検証を有効にしたまま）。拒否されるのは読み取りで、原因は払い出される down-scoped セッションポリシーがバケット形式 ARN で書かれ、AWS がアクセスポイント ARN に対して認可評価することの不一致（`because no session policy allows the s3:ListBucket action`）。UC が払い出した資格情報を使えば Databricks の外でも再現する。Instance Profile + boto3 経由の読み取りは動作するが UC ガバナンスをバイパスする（PoC 限定）。[エビデンス](../../verification-pack/databricks/file-type/evidence/2026-08-12/evidence-record-tokyo.yaml) |
-| **Databricks** | Delta Lake | 読み取り（External Table） | ❌ 非サポート | — | S3 AP 上の UC External Location が前提となるが、これが非サポート（上行参照）。S3 AP パスに対する `CREATE TABLE` は `UC_CLOUD_STORAGE_ACCESS_FAILURE` で失敗 |
+| **Databricks** | Delta Lake | 読み取り（External Table） | ❌ 非サポート | — | S3 AP 上の UC External Location を通した読み取りが前提となるが、これが拒否される（上行参照）。S3 AP パスに対する `CREATE TABLE` は `UC_CLOUD_STORAGE_ACCESS_FAILURE` で失敗 |
 | **Databricks** | Delta Lake | Write/MERGE/Compaction | ❌ 非サポート | — | Delta コミットプロトコルに rename が必要。S3A rename エミュレーション（copy+delete）は条件付き書き込みなしで失敗する可能性 |
-| **Databricks** | 非構造化（画像/動画/文書/音声） | `FILE EXTERNAL` 列（FILE 型、β） | ❌ 非サポート | — | `FILE EXTERNAL` は Unity Catalog Volume 内のファイルのみサポートと明記されており、UC External Volume は S3 AP 上に作成できない（BLK-001）。タイミングの問題ではなく構造的制約。[評価](./databricks-file-type-evaluation.md) |
+| **Databricks** | 非構造化（画像/動画/文書/音声） | `FILE EXTERNAL` 列（FILE 型、β） | ❌ 非サポート | — | `FILE EXTERNAL` は Unity Catalog Volume 内のファイルのみサポートと明記されており、S3 AP 上に作成した UC External Volume は読み取れない（BLK-001）。タイミングの問題ではなく構造的制約。[評価](./databricks-file-type-evaluation.md) |
 | **Databricks** | 非構造化（画像/動画/文書/音声） | `FILE MANAGED` 列（FILE 型、β） | ⚠️ 利用可能だがコピーを伴う | UC マネージド Volume を FileSpace として使用 | 動作するが、バイト列を UC 管理ストレージへコピーする代償を伴う。zero-copy と ONTAP の効率機能を失い、オブジェクトタグも読めなくなる（Databricks 管理ストレージでは `null`）。β では**自動ガベージコレクションなし** — 2026-08-12 実測: `DROP TABLE` 成功後もマネージドファイルは FileSpace に残った。あわせて実測: マネージドコピーは不透明な UUID 名で保存されるため、元のファイル名は別列に保持しない限り失われる。[証拠](../../verification-pack/databricks/file-type/evidence/2026-08-12/evidence-record.yaml) |
 | **Databricks** | 任意のファイル | `_object_metadata` のオブジェクトタグ / ユーザーメタデータ（DBR 18.2+） | ✅ ネイティブ S3 · ❌ S3 AP 経由 | 2026-08-12 | ネイティブ S3 では動作する（`tags` / `user_metadata` / `etag` / `mime_type` がすべて入る）。FSx for ONTAP S3 AP 経由では、タグ読み取りのコードに到達する前に拒否される。External Location と Volume は作成できるが、UC の down-scoped セッションポリシーがバケット形式 ARN を使う一方、AWS はアクセスポイント経由のリクエストをアクセスポイント ARN に対して認可評価する。利用者側の回避策はない。オブジェクトタグ付け自体は AP で**サポートされる**（[検証済み](../../verification-pack/s3ap-object-tagging/evidence/2026-08-12/evidence-record.yaml)）。ケース `DBX-FILE-041a…041e`（[エビデンス](../../verification-pack/databricks/file-type/evidence/2026-08-12/evidence-record-tokyo.yaml)） |
 | **Snowflake** | Parquet/CSV | 読み取り（External Stage） | ✅ 検証済み | AP エイリアス付き External Stage、ストレージ統合 IAM ロール | — |
@@ -1017,7 +1017,7 @@ recommendation: "Sufficient for this workload"
 | NEG-003 | 明示的な許可なしのクロスアカウントアクセス | AccessDenied | Critical |
 | NEG-004 | VPC-origin AP 設定時のインターネットオリジンアクセス | AccessDenied | Critical |
 | NEG-005 | 50 GiB 制限を超える PutObject | EntityTooLarge エラー | High |
-| NEG-006 | Presigned URL の生成 | Not supported エラー | Medium |
+| NEG-006 | Presigned URL の生成 | URL が生成され GET が成功する（AWS は `Presign` を Supported としている。2027-01-01 に確認。以前の「Not supported エラー」の想定は成り立たない） | Medium |
 | NEG-007 | Object Versioning 操作（ListObjectVersions） | Not supported | Medium |
 | NEG-008 | IAM ロール取り消し後のアクセス | AccessDenied | Critical |
 | NEG-009 | バインドされていない VPC からのアクセス（VPC-origin AP） | AccessDenied | Critical |

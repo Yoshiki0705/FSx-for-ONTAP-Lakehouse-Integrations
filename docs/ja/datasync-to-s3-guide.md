@@ -235,7 +235,7 @@ FSx for ONTAP → DataSync → S3（raw zone）
 
 DataSync は、消費プラットフォームが標準 S3 ストレージを要求する場合に、**エンタープライズファイルデータから AI-ready データプロダクトへのブリッジ**です:
 
-- Databricks Unity Catalog が標準 S3 バケットのデータを要求する場合（FSx for ONTAP S3 AP は UC 非サポート）
+- Databricks Unity Catalog が標準 S3 バケットのデータを要求する場合（FSx for ONTAP S3 AP 上の UC External Location は読み取りが拒否される。BLK-001）
 - Delta Lake / Iceberg / Hudi テーブルフォーマット書き込みに標準 S3 が必要な場合（FSx for ONTAP S3 AP は conditional writes 非サポート）
 - AUTO_REFRESH / Snowpipe が必要な場合（S3 Event Notifications が FSx for ONTAP S3 AP で利用不可）
 - FSx for ONTAP データのガバナンス付きコピーを S3 に配置して下流の AI/ML 消費に使用する場合
