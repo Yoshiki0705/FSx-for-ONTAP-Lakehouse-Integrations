@@ -75,7 +75,7 @@ Each "Ran" entry is one run in the test environment on 2027-01-02 unless a date 
 | AI RAG / semantic search (Cortex Search) | Ran | Snowflake (copy) | `COPY INTO` a table, then create the service. 1,000 rows, 10 `SEARCH_PREVIEW` queries: 162-216 ms server-side |
 | Automated enrichment (Dynamic Table) | Ran through a standard table | Snowflake (copy) | `COPY INTO` a standard table, then the Dynamic Table. An External Table as the source is rejected |
 | Share curated data with partners | Not re-run | Snowflake | Unchanged from the earlier revision |
-| Open format for multi-engine access | Ran for Snowflake and Athena | Standard Amazon S3 (not FSx for ONTAP) | `COPY INTO` a Managed Iceberg Table on a standard S3 external volume. Athena read it through a Glue table. Databricks: the Parquet data file was readable through a Unity Catalog External Location; reading it as an Iceberg table failed on the three paths tried, including a Glue foreign catalog (2027-01-02, [evidence](../../verification-pack/databricks/evidence/2027-01-02/b-c-d-log.md)) |
+| Open format for multi-engine access | Ran for Snowflake and Athena | Standard Amazon S3 (not FSx for ONTAP) | `COPY INTO` a Managed Iceberg Table on a standard S3 external volume. Athena read it through a Glue table. Databricks read it as an Iceberg table through Snowflake catalog federation (2027-01-03, [evidence](../../verification-pack/snowflake/evidence/2027-01-03/iceberg-federation-log.md)); the 2027-01-02 attempts with hand-made Glue table definitions had not ([evidence](../../verification-pack/databricks/evidence/2027-01-02/b-c-d-log.md)) |
 | Scheduled ingestion | Ran | Snowflake (copy) | A Task with `COPY INTO` or `ALTER EXTERNAL TABLE ... REFRESH`. A 1-minute schedule showed a new file after 59 seconds |
 | Real-time auto-ingest (Snowpipe) | ❌ | — | No S3 Event Notifications. The synthesized-notification workarounds are [checked on the AWS side only](docs/en/snowpipe-verification-results.md) |
 | Iceberg on an FSx for ONTAP access point | ❌ | — | Use standard Amazon S3 |
@@ -282,7 +282,7 @@ FSx for ONTAP ──S3 AP──▶ COPY INTO ──▶ Snowflake Internal Table 
 - Snowflake-native features (streams, tasks, dynamic tables) are needed
 - Data can tolerate staleness between COPY INTO runs
 
-> **Observed 2027-01-02**: `COPY INTO` from an external stage with `AWS_ACCESS_POINT_ARN` into a Managed Iceberg Table on a standard Amazon S3 external volume worked. Athena read the same rows through a Glue table. A Dynamic Table cannot select from an External Table (`EXTERNAL_TABLE not supported`), so it goes through a standard table. Databricks read the Parquet data file, and could not read the table as an Iceberg table on the three paths tried. EMR was not tried. None of these is a configuration that Snowflake states it supports.
+> **Observed 2027-01-02**: `COPY INTO` from an external stage with `AWS_ACCESS_POINT_ARN` into a Managed Iceberg Table on a standard Amazon S3 external volume worked. Athena read the same rows through a Glue table. A Dynamic Table cannot select from an External Table (`EXTERNAL_TABLE not supported`), so it goes through a standard table. Databricks read the Parquet data file on 2027-01-02 but not the table on the three paths tried then; on 2027-01-03 it read a Snowflake Managed Iceberg table through Snowflake catalog federation, where Snowflake masking and row access policies were not applied and Unity Catalog row filters and column masks were ([evidence](../../verification-pack/snowflake/evidence/2027-01-03/iceberg-federation-log.md)). EMR was not tried. None of these is a configuration that Snowflake states it supports.
 
 **Limitations:**
 - Data is duplicated (FSx + Snowflake storage cost)
@@ -322,7 +322,7 @@ Q: Does the data need to stay on FSx for ONTAP?
           └── YES → Dynamic Table on the internal table (it cannot select from an External Table)
           Q: Do other engines need to read the data?
           └── YES → Managed Iceberg Table on a standard S3 external volume
-                    (Athena read it through Glue; Databricks did not read it as a table on the three paths tried)
+                    (Athena read it through Glue; Databricks read it through catalog federation on 2027-01-03)
           Q: Do you share data with partners or suppliers?
           └── YES → Snowflake Data Sharing
 ```

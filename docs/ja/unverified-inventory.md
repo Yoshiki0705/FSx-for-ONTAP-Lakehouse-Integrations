@@ -54,7 +54,7 @@
 
 | ID | 対象 | 未検証の主張 | 必要なもの |
 |---|---|---|---|
-| UNV-004 | Snowflake | Horizon Catalog governance (row access policies, masking) enforced on external engines reading the Iceberg table | A Snowflake session and a second engine configured against the Horizon catalog. |
+| UNV-004 | Snowflake | Horizon Catalog governance (row access policies, masking) enforced on external engines reading the Iceberg table | **Partly closed 2027-01-03** ([evidence](../../verification-pack/snowflake/evidence/2027-01-03/iceberg-federation-log.md)). Databricks through Snowflake catalog federation read the files directly and returned every row unmasked: the Snowflake policies were not evaluated, and Unity Catalog row filters and column masks then applied. PyIceberg 0.12.0 through the Horizon Iceberg REST catalog: `loadTable` on the protected table returned 403, so no data came back, also with `scan-planning-mode = server`. A Snowflake view over the table, read from Databricks, ran on Snowflake compute over JDBC and returned the filtered, masked rows. Local Spark 3.5.10 with Iceberg 1.11.0 and the documented configuration also got 403 on the protected table; adding `scan-planning-mode = server` made the unprotected table fail with 405. Cause not identified. Still open: a working Scan Plan API read, and the Snowflake Connector for Spark. |
 
 ## Databricks ワークスペースが必要
 

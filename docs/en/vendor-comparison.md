@@ -241,7 +241,7 @@ engine sections above.
 | Zero-copy RAG | Bedrock KB reads directly from FSx for ONTAP S3 Access Points. No COPY INTO, no staging, no data movement for RAG |
 | Serverless-first | Athena, Glue, EMR Serverless and Lambda have no idle cost. Trade-off: per-query pricing makes sustained heavy usage harder to predict than a reserved cluster |
 | Write-back verified | EMR, Athena CTAS and DuckDB write flat Parquet back to an FSx for ONTAP S3 Access Points. On the Snowflake and Databricks paths the write goes through a standard S3 stage instead (see their sections for the mechanism) |
-| Iceberg on S3 | Measured: Athena with the Glue Data Catalog writes and reads Iceberg tables whose data is on an access point (2026-08-06), and Athena read a Snowflake Managed Iceberg table on standard S3 through a Glue table (2027-01-02). Not confirmed: EMR Spark writing Iceberg to standard S3, and Redshift or Databricks reading it as a table |
+| Iceberg on S3 | Measured: Athena with the Glue Data Catalog writes and reads Iceberg tables whose data is on an access point (2026-08-06), and Athena read a Snowflake Managed Iceberg table on standard S3 through a Glue table (2027-01-02). Databricks read a Snowflake Managed Iceberg table through Snowflake catalog federation (2027-01-03, [evidence](../../verification-pack/snowflake/evidence/2027-01-03/iceberg-federation-log.md)). Not confirmed: EMR Spark writing Iceberg to standard S3, and Redshift reading it |
 
 ### Google BigQuery Omni
 

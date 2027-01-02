@@ -65,7 +65,7 @@ ARN なしで `access denied` になる原因は、Snowflake のドキュメン�
 | AI RAG / セマンティック検索（Cortex Search） | 動作した | Snowflake（コピー） | `COPY INTO` でテーブルに取り込んでからサービスを作成。1,000 行、`SEARCH_PREVIEW` 10 回で、サーバー側 162〜216 ms |
 | 自動化エンリッチメント（Dynamic Table） | 標準テーブル経由で動作した | Snowflake（コピー） | `COPY INTO` で標準テーブルに取り込んでから Dynamic Table を作成。External Table を元にすると拒否される |
 | パートナーとキュレート済みデータを共有 | 再実行なし | Snowflake | 以前の版から変更なし |
-| マルチエンジン用オープンフォーマット | Snowflake と Athena で動作した | 標準 Amazon S3（FSx for ONTAP ではない） | 標準 S3 の外部ボリューム上の Managed Iceberg Table へ `COPY INTO`。Athena は Glue のテーブル経由で読み取れた。Databricks: Parquet のデータファイルは Unity Catalog の External Location から読めた。Iceberg テーブルとしての読み取りは、Glue の外部カタログを含む、試した 3 経路で失敗した（2027-01-02、[検証記録](../../../../verification-pack/databricks/evidence/2027-01-02/b-c-d-log.md)） |
+| マルチエンジン用オープンフォーマット | Snowflake と Athena で動作した | 標準 Amazon S3（FSx for ONTAP ではない） | 標準 S3 の外部ボリューム上の Managed Iceberg Table へ `COPY INTO`。Athena は Glue のテーブル経由で読み取れた。Databricks は、Snowflake のカタログのフェデレーションで Iceberg テーブルとして読めた（2027-01-03、[検証記録](../../../../verification-pack/snowflake/evidence/2027-01-03/iceberg-federation-log.md)）。2027-01-02 の、Glue に手作業で登録したテーブル定義では読めなかった（[検証記録](../../../../verification-pack/databricks/evidence/2027-01-02/b-c-d-log.md)） |
 | 定期的な取り込み | 動作した | Snowflake（コピー） | `COPY INTO` または `ALTER EXTERNAL TABLE ... REFRESH` を実行する Task。1 分のスケジュールで、新しいファイルが 59 秒後に見えた |
 | リアルタイム自動取り込み（Snowpipe） | ❌ | — | S3 Event Notifications なし。合成通知の回避策は[AWS 側だけを確認](snowpipe-verification-results.md) |
 | FSx for ONTAP の access point 上の Iceberg | ❌ | — | 標準 Amazon S3 を使う |
@@ -241,7 +241,7 @@ FSx for ONTAP ──S3 AP──▶ COPY INTO ──▶ Snowflake 内部テーブ
 - Snowflake ネイティブ機能（Streams, Tasks, Dynamic Tables）が必要
 - COPY INTO 実行間のデータ鮮度の遅延を許容できる
 
-> **動作確認（2027-01-02）**: `AWS_ACCESS_POINT_ARN` 付きの外部ステージから、標準 Amazon S3 の外部ボリューム上の Managed Iceberg Table への `COPY INTO` が動作しました。Athena は、Glue のテーブル経由で同じ行を読めました。Dynamic Table は External Table を元にできず（`EXTERNAL_TABLE not supported`）、標準テーブルを経由します。Databricks は Parquet のデータファイルを読めましたが、Iceberg テーブルとしては、試した 3 経路で読めませんでした。EMR では試していません。いずれも Snowflake がサポートを表明した構成ではありません。
+> **動作確認（2027-01-02）**: `AWS_ACCESS_POINT_ARN` 付きの外部ステージから、標準 Amazon S3 の外部ボリューム上の Managed Iceberg Table への `COPY INTO` が動作しました。Athena は、Glue のテーブル経由で同じ行を読めました。Dynamic Table は External Table を元にできず（`EXTERNAL_TABLE not supported`）、標準テーブルを経由します。Databricks は、2027-01-02 には Parquet のデータファイルだけを読め、試した 3 経路ではテーブルとして読めませんでした。2027-01-03 には、Snowflake のカタログのフェデレーションで Managed Iceberg テーブルを読めました。この経路では Snowflake のマスキングポリシーと行アクセスポリシーは適用されず、Unity Catalog の行フィルターと列マスクは適用されました（[検証記録](../../../../verification-pack/snowflake/evidence/2027-01-03/iceberg-federation-log.md)）。EMR では試していません。いずれも Snowflake がサポートを表明した構成ではありません。
 
 **制限事項:**
 - データが重複（FSx + Snowflake ストレージコスト）
@@ -281,7 +281,7 @@ Q: データは FSx for ONTAP に残す必要がある？
           └── YES → 内部テーブルを元にした Dynamic Table（External Table は元にできない）
           Q: 他のエンジンからも読む必要がある？
           └── YES → 標準 S3 の外部ボリューム上の Managed Iceberg Table
-                    （Athena は Glue 経由で読めた。Databricks は、試した 3 経路ではテーブルとして読めなかった）
+                    （Athena は Glue 経由で読めた。Databricks は 2027-01-03 にカタログのフェデレーションで読めた）
           Q: パートナーやサプライヤーとデータを共有する？
           └── YES → Snowflake Data Sharing
 ```
