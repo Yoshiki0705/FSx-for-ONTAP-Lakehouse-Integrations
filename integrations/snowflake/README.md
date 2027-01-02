@@ -135,6 +135,17 @@ Requirements Snowflake lists for an S3-compatible endpoint ([documentation](http
 
 AWS added server-side copy between S3 general purpose buckets and S3 Access Points for Amazon FSx in November 2026 (`CopyObject` and `UploadPartCopy`, same Region only). Before that, moving objects meant downloading and uploading each one from a server you run ([What's New](https://aws.amazon.com/about-aws/whats-new/2026/11/s3-access-points-server-side-copy-fsx/)). The destination access point accepts only SSE-FSX encryption and the `FSX_ONTAP` storage class, and uploads are limited to 50 GiB per object ([compatibility table](https://docs.aws.amazon.com/fsx/latest/ONTAPGuide/access-points-for-fsxn-object-api-support.html)). Measurements of the copy itself are in [an earlier article](https://dev.to/aws-builders/server-side-copy-between-fsx-for-ontap-s3-access-points-and-s3-buckets-eight-s3-storage-classes-3048).
 
+Results by direction in this verification (ap-northeast-1):
+
+| Direction | Result in this verification |
+|---|---|
+| S3 general purpose bucket to S3 Access Points | `CopyObject` succeeded, read back with the same size and content (2027-01-02, one 39-byte object; [log](../../verification-pack/snowflake/evidence/2027-01-02/x4-copy-bucket-to-ap-log.md)) |
+| S3 Access Points to S3 general purpose bucket | Not run in this verification. An earlier record from another verification ([Japanese note](https://github.com/Yoshiki0705/FSx-for-ONTAP-Adoption-Playbook/blob/main/docs/ja/domains/data-utilization/notes/access-point-to-bucket-copy-denied.md)) shows success up to 2026-12-08 and `403 AccessDenied` from 2026-12-21 |
+
+![Server-side copy from a general purpose bucket to S3 Access Points succeeded on 2027-01-02, and the opposite direction was not run in this verification](../../docs/images/s3ap-copy-directions-en.svg)
+
+Figure: server-side copy by direction
+
 Why it matters for a data lake that uses Snowflake:
 
 - **Feeding the documented path without a relay.** Snowflake documents standard Amazon S3 as an external stage and external volume target. According to AWS, copying selected files from the volume to a bucket needs no EC2 or Lambda relay and no DataSync task, and the copy happens inside AWS.

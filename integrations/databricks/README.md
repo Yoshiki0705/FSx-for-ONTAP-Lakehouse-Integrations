@@ -488,7 +488,7 @@ network, credentials issued by Unity Catalog itself
 
 ![Files on FSx for ONTAP are copied to a general purpose S3 bucket with AWS DataSync or CopyObject, and Databricks reads the bucket through a Unity Catalog external volume](../../docs/images/databricks-standard-s3-staging-en.svg)
 
-Figure: copying to a general purpose bucket and reading it through Unity Catalog (the copy itself was not measured)
+Figure: copying to a general purpose bucket and reading it through Unity Catalog (DataSync was not measured, and `CopyObject` from the access point was not run in this re-measurement; see the [earlier record](https://github.com/Yoshiki0705/FSx-for-ONTAP-Adoption-Playbook/blob/main/docs/ja/domains/data-utilization/notes/access-point-to-bucket-copy-denied.md), in Japanese)
 
 **Recommended interim path**: Sync data from FSx for ONTAP into a standard S3 bucket (DataSync), then register that S3 bucket as a UC External Location.
 

@@ -46,8 +46,8 @@
         <mxCell id="dbx" value="Databricks&lt;br&gt;(Unity Catalog)" style="rounded=1;whiteSpace=wrap;html=1;dashed=0;strokeColor=#232F3E;fillColor=#FFFFFF;align=center;verticalAlign=middle;fontSize=21;fontColor=#232F3E;" vertex="1" parent="1">
           <mxGeometry x="1110" y="418" width="270" height="64" as="geometry" />
         </mxCell>
-        <mxCell id="d-notes" value="&lt;b&gt;補足&lt;/b&gt;&lt;br&gt;&lt;b&gt;※1 S3 API による直接の読み取り&lt;/b&gt;&lt;br&gt;Unity Catalog の外部ロケーションと外部ボリュームは作成で&lt;br&gt;きたが、試した 4 つの読み取りは拒否&lt;br&gt;&lt;b&gt;※2 汎用バケットへのコピー&lt;/b&gt;&lt;br&gt;AWS のドキュメントは DataSync と、同一リージョンのサーバ&lt;br&gt;ーサイドコピーを記載。この測定ではコピーを測っていない" style="rounded=1;whiteSpace=wrap;html=1;dashed=1;dashPattern=8 4;strokeColor=#232F3E;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=10;spacingTop=4;fontSize=21;fontColor=#232F3E;" vertex="1" parent="1">
-          <mxGeometry x="740" y="600" width="640" height="231" as="geometry" />
+        <mxCell id="d-notes" value="&lt;b&gt;補足&lt;/b&gt;&lt;br&gt;&lt;b&gt;※1 S3 API による直接の読み取り&lt;/b&gt;&lt;br&gt;Unity Catalog の外部ロケーションと外部ボリュームは作成で&lt;br&gt;きたが、試した 4 つの読み取りは拒否&lt;br&gt;&lt;b&gt;※2 汎用バケットへのコピー&lt;/b&gt;&lt;br&gt;AWS のドキュメントは DataSync と、同一リージョンのサーバ&lt;br&gt;ーサイドコピーを記載。この測定では DataSync を測っていない&lt;br&gt;。Access Points から汎用バケットへのコピーは今回は未実施&lt;br&gt;（以前の記録あり）" style="rounded=1;whiteSpace=wrap;html=1;dashed=1;dashPattern=8 4;strokeColor=#232F3E;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=10;spacingTop=4;fontSize=21;fontColor=#232F3E;" vertex="1" parent="1">
+          <mxGeometry x="740" y="600" width="640" height="293" as="geometry" />
         </mxCell>
       </root>
     </mxGraphModel>

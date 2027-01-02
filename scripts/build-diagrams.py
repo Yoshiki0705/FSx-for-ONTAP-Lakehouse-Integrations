@@ -113,7 +113,7 @@ def databricks_overview() -> Diagram:
         groups=[Group("aws_cloud", "AWS Cloud", (0, 2), (0, 1))],
         notes=[
             ("S3 API による直接の読み取り", "Unity Catalog の外部ロケーションと外部ボリュームは作成できたが、試した 4 つの読み取りは拒否"),
-            ("汎用バケットへのコピー", "AWS のドキュメントは DataSync と、同一リージョンのサーバーサイドコピーを記載。この測定ではコピーを測っていない"),
+            ("汎用バケットへのコピー", "AWS のドキュメントは DataSync と、同一リージョンのサーバーサイドコピーを記載。この測定では DataSync を測っていない。Access Points から汎用バケットへのコピーは今回は未実施（以前の記録あり）"),
         ],
     )
 
@@ -170,13 +170,41 @@ def databricks_staging() -> Diagram:
             Edge("fsxn", "datasync"),
             Edge("datasync", "bucket", "コピー（未測定）", exit=(1, 0.5), entry=(0.5, 0), at=0.4),
             Edge("fsxn", "s3ap"),
-            Edge("s3ap", "bucket", "CopyObject（未測定）", at=0.5),
+            Edge("s3ap", "bucket", "CopyObject（今回は未実施）", at=0.5),
             Edge("bucket", "dbx", "読み取り"),
         ],
         groups=[Group("aws_cloud", "AWS Cloud", (0, 2), (0, 1))],
         notes=[
-            ("コピーの方法", "DataSync と CopyObject はどちらも AWS のドキュメントに記載。この記事は CopyObject を測っていない"),
+            ("コピーの方法", "DataSync と CopyObject はどちらも AWS のドキュメントに記載。この再測定では CopyObject を実行していない。以前の記録では 2026-12-08 まで成功、2026-12-21 以降は 403"),
             ("データの置き場所", "Databricks が読むのはコピー。元のファイルは FSx for ONTAP に残る"),
+        ],
+    )
+
+
+def s3ap_copy_directions() -> Diagram:
+    """Server-side copy between a general purpose bucket and an access point, by
+    direction: which direction this verification ran and which it did not."""
+    return Diagram(
+        id="s3ap-copy-directions",
+        name="Server-side copy directions",
+        title="汎用バケットと Access Points のサーバーサイドコピー（向きごとの扱い）",
+        grid=Grid(col_pitch=360, row_pitch=200, box_w=290),
+        nodes=[
+            Node("bucket1", "Amazon S3<br>(汎用バケット)", 0, 0, RESOURCE, icon=BUCKET),
+            Node("ap1", "Amazon S3<br>Access Points", 1, 0, RESOURCE, icon=S3AP),
+            Node("ap2", "Amazon S3<br>Access Points", 0, 1, RESOURCE, icon=S3AP),
+            Node("bucket2", "Amazon S3<br>(汎用バケット)", 1, 1, RESOURCE, icon=BUCKET),
+            Node("fsxn", "Amazon FSx for<br>NetApp ONTAP", 2, 0, icon=FSXN),
+        ],
+        edges=[
+            Edge("bucket1", "ap1", "CopyObject: 成功（2027-01-02）"),
+            Edge("ap1", "fsxn"),
+            Edge("ap2", "bucket2", "CopyObject: 今回は未実施"),
+        ],
+        groups=[Group("aws_cloud", "AWS Cloud", (0, 2), (0, 1))],
+        notes=[
+            ("検証した向き", "汎用バケットから Access Points。2027-01-02、ap-northeast-1 で CopyObject が成功"),
+            ("今回は実施していない向き", "Access Points から汎用バケット。以前の記録では 2026-12-08 まで成功、2026-12-21 以降は 403"),
         ],
     )
 
@@ -239,7 +267,7 @@ EN = {
     "S3 API による直接の読み取り": "Direct reads over the S3 API",
     "Unity Catalog の外部ロケーションと外部ボリュームは作成できたが、試した 4 つの読み取りは拒否": "The Unity Catalog external location and external volume were created; the four reads tried were denied",
     "汎用バケットへのコピー": "Copy to a general purpose bucket",
-    "AWS のドキュメントは DataSync と、同一リージョンのサーバーサイドコピーを記載。この測定ではコピーを測っていない": "AWS documents DataSync and same-Region server-side copy. The copy was not measured here",
+    "AWS のドキュメントは DataSync と、同一リージョンのサーバーサイドコピーを記載。この測定では DataSync を測っていない。Access Points から汎用バケットへのコピーは今回は未実施（以前の記録あり）": "AWS documents DataSync and same-Region server-side copy. DataSync was not measured here. Copy from access points to a bucket was not run this time (an earlier record exists)",
     "Unity Catalog が発行する一時資格情報と読み取りの結果（2027-01-02）": "The temporary credential Unity Catalog issues, and what it can read (2027-01-02)",
     "Databricks<br>(Unity Catalog / us-west-2)": "Databricks<br>(Unity Catalog / us-west-2)",
     "AWS STS の一時資格情報<br>(セッションポリシー付き)": "AWS STS temporary credential<br>(with a session policy)",
@@ -256,10 +284,10 @@ EN = {
     "手で付けたセッションポリシーで、FSx for ONTAP は Access Point の ARN、汎用バケットの Access Point は 2 つの ARN の両方で読めた": "With hand-applied session policies, FSx for ONTAP was readable with the access point ARN, and the general purpose bucket access point with both ARNs",
     "汎用バケットへコピーして Unity Catalog から使う経路（2027-01-02）": "Copying to a general purpose bucket and reading it through Unity Catalog (2027-01-02)",
     "Databricks<br>(AI 関数 / Genie)": "Databricks<br>(AI functions / Genie)",
-    "CopyObject（未測定）": "CopyObject (not measured)",
+    "CopyObject（今回は未実施）": "CopyObject (not run this time)",
     "読み取り": "Read",
     "コピーの方法": "How the copy is made",
-    "DataSync と CopyObject はどちらも AWS のドキュメントに記載。この記事は CopyObject を測っていない": "AWS documents both DataSync and CopyObject. This article did not measure CopyObject",
+    "DataSync と CopyObject はどちらも AWS のドキュメントに記載。この再測定では CopyObject を実行していない。以前の記録では 2026-12-08 まで成功、2026-12-21 以降は 403": "AWS documents both DataSync and CopyObject. CopyObject was not run in this re-measurement. An earlier record shows success up to 2026-12-08 and 403 from 2026-12-21",
     "データの置き場所": "Where the data sits",
     "Databricks が読むのはコピー。元のファイルは FSx for ONTAP に残る": "Databricks reads the copy. The original files stay on FSx for ONTAP",
     "Snowflake が書いた Iceberg テーブルを Databricks から読む（2027-01-02）": "Reading an Iceberg table written by Snowflake from Databricks (2027-01-02)",
@@ -273,9 +301,16 @@ EN = {
     "外部カタログの SELECT、USING ICEBERG LOCATION、format(\"iceberg\") の 3 経路で失敗。Glue のテーブルは手作業で登録し、4 通りの定義を試した": "Failed on three paths: SELECT through the foreign catalog, USING ICEBERG LOCATION and format(\"iceberg\"). The Glue table was registered by hand; four definitions were tried",
     "公式の記載": "What is documented",
     "Databricks は Glue 経由の Iceberg の読み取りを文書化している": "Databricks documents reading Iceberg through Glue",
+    "汎用バケットと Access Points のサーバーサイドコピー（向きごとの扱い）": "Server-side copy between a general purpose bucket and access points, by direction",
+    "CopyObject: 成功（2027-01-02）": "CopyObject: succeeded",
+    "CopyObject: 今回は未実施": "CopyObject: not run this time",
+    "検証した向き": "Direction verified",
+    "汎用バケットから Access Points。2027-01-02、ap-northeast-1 で CopyObject が成功": "General purpose bucket to access point. CopyObject succeeded on 2027-01-02 in ap-northeast-1",
+    "今回は実施していない向き": "Direction not run this time",
+    "Access Points から汎用バケット。以前の記録では 2026-12-08 まで成功、2026-12-21 以降は 403": "Access point to general purpose bucket. An earlier record shows success up to 2026-12-08 and 403 from 2026-12-21",
 }
 
-DIAGRAMS = [duckdb_routes, databricks_overview, databricks_denial, databricks_staging, databricks_iceberg]
+DIAGRAMS = [duckdb_routes, databricks_overview, databricks_denial, databricks_staging, databricks_iceberg, s3ap_copy_directions]
 
 
 def main() -> int:

@@ -101,6 +101,17 @@ Snowflake が S3 互換エンドポイントに求める条件（[ドキュメ�
 
 AWS は 2026 年 11 月に、S3 の汎用バケットと Amazon FSx の S3 Access Points の間で、サーバーサイドコピー（`CopyObject` と `UploadPartCopy`、同じリージョン内のみ）を追加しました。それまでは、利用者が運用するサーバーで、オブジェクトごとにダウンロードしてアップロードする必要がありました（[What's New](https://aws.amazon.com/about-aws/whats-new/2026/11/s3-access-points-server-side-copy-fsx/)）。コピー先の access point が受け付ける暗号化は SSE-FSX、ストレージクラスは `FSX_ONTAP` だけで、アップロードは 1 オブジェクトあたり 50 GiB までです（[互換表](https://docs.aws.amazon.com/fsx/latest/ONTAPGuide/access-points-for-fsxn-object-api-support.html)）。コピー自体の測定は、[以前の記事](https://dev.to/aws-builders/server-side-copy-between-fsx-for-ontap-s3-access-points-and-s3-buckets-eight-s3-storage-classes-3048)にあります。
 
+この検証（ap-northeast-1）での向きごとの結果は、次のとおりです。
+
+| 向き | この検証での結果 |
+|---|---|
+| S3 汎用バケットから S3 Access Points | `CopyObject` が成功し、読み戻したサイズと内容が一致（2027-01-02、39 バイトのオブジェクト 1 件、[ログ](../../../../verification-pack/snowflake/evidence/2027-01-02/x4-copy-bucket-to-ap-log.md)） |
+| S3 Access Points から S3 汎用バケット | この検証では実施していない。別の検証の記録（[日本語のノート](https://github.com/Yoshiki0705/FSx-for-ONTAP-Adoption-Playbook/blob/main/docs/ja/domains/data-utilization/notes/access-point-to-bucket-copy-denied.md)）では、2026-12-08 まで成功、2026-12-21 以降は `403 AccessDenied` |
+
+![汎用バケットから S3 Access Points へのサーバーサイドコピーは 2027-01-02 に成功し、逆向きはこの検証では実施していない](../../../../docs/images/s3ap-copy-directions.svg)
+
+図: 向きごとのサーバーサイドコピー
+
 Snowflake を使うデータレイクにとっての意味は、次のとおりです。
 
 - **ドキュメントのある経路へ、中継なしで渡せる。** Snowflake は、標準 Amazon S3 を外部ステージと外部ボリュームの保存先として記載しています。AWS の記載によると、ボリュームから選んだファイルをバケットへコピーするとき、EC2 や Lambda の中継も DataSync のタスクも要らず、コピーは AWS の内部で行われます。
