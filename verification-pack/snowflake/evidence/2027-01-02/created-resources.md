@@ -77,3 +77,21 @@
 | 標準 S3 のバケット内 | `copytest/`（サーバーサイドコピーの試験） |
 | Access Point 上 | `snowflake-readme-verify/copytest/`、`iceberg2/verify_*` |
 | アカウント設定の変更 | `CORTEX_ENABLED_CROSS_REGION` を `DISABLED` に変更し、`ANY_REGION` に戻した（読み戻しで確認） |
+
+## 削除の状態（2027-01-02、日本時間）
+
+Databricks 側の検証リソースの削除が終わった後に、次の順で削除した。削除のたびに、一覧の API か SQL で、消えたことを読み戻した。
+
+| 対象 | 状態 | 読み戻し |
+|---|---|---|
+| Glue データベース `snowflake_reverify`（テーブル 1 つ） | 削除済み | `EntityNotFoundException` |
+| 標準 S3 のバケット（Iceberg、Athena の結果、コピーの試験） | 中身（9 オブジェクト、19 の削除マーカー）とバケットを削除済み | `head-bucket` が 404。`snowflake-reverify` で始まるバケットは 0 件 |
+| Access Point 2 つ（NTFS ボリューム向けと UNIX スタイルのボリューム向け） | 削除済み | Amazon FSx の一覧と S3 Control の一覧で 0 件 |
+| 既存の Access Point のポリシー | 退避した原文で上書き | 原文と同一（1 文）。Databricks 側の文はなかった |
+| Access Point 上のオブジェクト（接頭辞 `snowflake-readme-verify/` の 1,125 件と、S3 互換スイートが残した 1 件） | 削除済み | 接頭辞の一覧が 0 件。元からあった 1 ファイルは残した |
+| CloudFormation スタック 4 つ | 削除済み | スタック 0 件、`snowflake-reverify` で始まる IAM ロール 0 件 |
+| Snowflake: データベース、外部ボリューム 3 つ、ストレージ統合 2 つ | 削除済み | `SHOW` が 0 件 |
+| Snowflake: サービスユーザー、ウェアハウス、リソースモニター、ロール | 削除済み | サービスユーザーでの接続が失敗（`JWT token is invalid`）。`SHOW DATABASES` は 0 件 |
+| `CORTEX_ENABLED_CROSS_REGION` | 元の値 `ANY_REGION` のまま | 読み戻しで確認 |
+| ローカルの環境、接続設定、一時ファイル、退避した原文 | 削除済み | — |
+| FSx for ONTAP のボリューム `snowflake_reverify_unix`（1 GiB、UNIX スタイル） | **未削除** | 最終バックアップの有無の選択待ち |
