@@ -94,4 +94,5 @@ Databricks 側の検証リソースの削除が終わった後に、次の順で
 | Snowflake: サービスユーザー、ウェアハウス、リソースモニター、ロール | 削除済み | サービスユーザーでの接続が失敗（`JWT token is invalid`）。`SHOW DATABASES` は 0 件 |
 | `CORTEX_ENABLED_CROSS_REGION` | 元の値 `ANY_REGION` のまま | 読み戻しで確認 |
 | ローカルの環境、接続設定、一時ファイル、退避した原文 | 削除済み | — |
-| FSx for ONTAP のボリューム `snowflake_reverify_unix`（1 GiB、UNIX スタイル） | **未削除** | 最終バックアップの有無の選択待ち |
+| FSx for ONTAP のボリューム `snowflake_reverify_unix`（1 GiB、UNIX スタイル） | 削除済み。最終バックアップは作っていない（`SkipFinalBackup=true`） | 名前の一覧で 0 件。このボリュームから作られたバックアップは 0 件 |
+| 鍵ペア（Snowflake のサービスユーザー用）とキーチェーンの項目 | 削除済み | キーチェーンの項目は存在しない |
