@@ -10,11 +10,10 @@
 | IAM ロール | `databricks-reverify-probe-role` | 手動のセッションポリシー試験用。信頼先は同じアカウント |
 | IAM ロール | `databricks-reverify-glue-role` | Glue の読み取り用（サービス資格情報） |
 | S3 バケット、Access Point | 対照用のバケットを ap-northeast-1 と us-west-2 に 1 つずつ、各 1 つの Access Point | 中身は 2 オブジェクト。バケットを空にしてから削除 |
-| Access Point ポリシーの文（追加） | `DatabricksReadmeReverifyProbe` | 上と同じく、退避した原文で戻す |
 | Glue データベース | `databricks_reverify`（テーブル 3 つ） | 検証用。削除する |
 | Lake Formation の権限 | `databricks-reverify-glue-role` へ、`snowflake_reverify` の DESCRIBE と `it_managed` の SELECT / DESCRIBE、`databricks_reverify` とその 3 テーブルの同じ権限 | 取り消す |
-| Access Point ポリシーの文（既存の `<AP_NAME>` へ追加） | `DatabricksReadmeReverify` | 元のポリシーはローカルの非公開の場所に退避。削除時は原文で上書きして戻す |
-| オブジェクト（Access Point 上） | 接頭辞 `databricks-readme-verify/`（7 件） | 接頭辞ごと削除 |
+| Access Point ポリシーの文 | `DatabricksReadmeReverify`、`DatabricksReadmeReverifyProbe` | Snowflake 側の検証で作られた Access Point（UNIX 型、UNIX スタイルのボリューム上）のポリシーへ追加した。この Access Point は Snowflake 側が削除するため、元に戻す必要はない |
+| オブジェクト（上の Access Point のボリューム） | 接頭辞 `databricks-readme-verify/`（7 件） | 接頭辞ごと削除 |
 | オブジェクト（標準 S3） | 接頭辞 `databricks-readme-verify/`（7 件） | 接頭辞ごと削除。バケット自体は Snowflake 側の一覧に属する |
 
 ## Databricks（Trial）
