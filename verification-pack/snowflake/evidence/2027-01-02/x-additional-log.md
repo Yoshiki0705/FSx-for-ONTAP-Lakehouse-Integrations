@@ -283,4 +283,4 @@ awsRoleArnValidationResult "PASSED"
 
 ## X-4 サーバーサイドコピー
 
-AWS は、同じリージョン内で、汎用バケットと FSx for ONTAP のボリュームにアタッチした access point の間の両方向について、`CopyObject` と `UploadPartCopy` をドキュメントに記載している（[互換性の表](https://docs.aws.amazon.com/fsx/latest/ONTAPGuide/access-points-for-fsxn-object-api-support.html)、2027-01-02 に確認）。この記録には、コピーの方向ごとの結果を載せていない。
+AWS は、同じリージョン内で、汎用バケットと FSx for ONTAP のボリュームにアタッチした access point の間の両方向について、`CopyObject` と `UploadPartCopy` をドキュメントに記載している（[互換性の表](https://docs.aws.amazon.com/fsx/latest/ONTAPGuide/access-points-for-fsxn-object-api-support.html)、2027-01-02 に確認）。この検証で実行したのは、汎用バケットから access point への `CopyObject` で、2027-01-02 に成功した。最初の実行の出力は保存していなかったため、同日に取り直した（[ログ](x4-copy-bucket-to-ap-log.md)）。access point から汎用バケットへの向きは、この検証の結果に含めない。別の検証の記録は[ノート](https://github.com/Yoshiki0705/FSx-for-ONTAP-Adoption-Playbook/blob/main/docs/ja/domains/data-utilization/notes/access-point-to-bucket-copy-denied.md)にある。

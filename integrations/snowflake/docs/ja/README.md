@@ -101,6 +101,17 @@ Snowflake が S3 互換エンドポイントに求める条件（[ドキュメ�
 
 AWS は 2026 年 11 月に、S3 の汎用バケットと Amazon FSx の S3 Access Points の間で、サーバーサイドコピー（`CopyObject` と `UploadPartCopy`、同じリージョン内のみ）を追加しました。それまでは、利用者が運用するサーバーで、オブジェクトごとにダウンロードしてアップロードする必要がありました（[What's New](https://aws.amazon.com/about-aws/whats-new/2026/11/s3-access-points-server-side-copy-fsx/)）。コピー先の access point が受け付ける暗号化は SSE-FSX、ストレージクラスは `FSX_ONTAP` だけで、アップロードは 1 オブジェクトあたり 50 GiB までです（[互換表](https://docs.aws.amazon.com/fsx/latest/ONTAPGuide/access-points-for-fsxn-object-api-support.html)）。コピー自体の測定は、[以前の記事](https://dev.to/aws-builders/server-side-copy-between-fsx-for-ontap-s3-access-points-and-s3-buckets-eight-s3-storage-classes-3048)にあります。
 
+この検証（ap-northeast-1）での向きごとの結果は、次のとおりです。
+
+| 向き | この検証での結果 |
+|---|---|
+| S3 汎用バケットから S3 Access Points | `CopyObject` が成功し、読み戻したサイズと内容が一致（2027-01-02、39 バイトのオブジェクト 1 件、[ログ](../../../../verification-pack/snowflake/evidence/2027-01-02/x4-copy-bucket-to-ap-log.md)） |
+| S3 Access Points から S3 汎用バケット | この検証では実施していない。別の検証の記録（[日本語のノート](https://github.com/Yoshiki0705/FSx-for-ONTAP-Adoption-Playbook/blob/main/docs/ja/domains/data-utilization/notes/access-point-to-bucket-copy-denied.md)）では、2026-12-08 まで成功、2026-12-21 以降は `403 AccessDenied` |
+
+![汎用バケットから S3 Access Points へのサーバーサイドコピーは 2027-01-02 に成功し、逆向きはこの検証では実施していない](../../../../docs/images/s3ap-copy-directions.svg)
+
+図: 向きごとのサーバーサイドコピー
+
 Snowflake を使うデータレイクにとっての意味は、次のとおりです。
 
 - **ドキュメントのある経路へ、中継なしで渡せる。** Snowflake は、標準 Amazon S3 を外部ステージと外部ボリュームの保存先として記載しています。AWS の記載によると、ボリュームから選んだファイルをバケットへコピーするとき、EC2 や Lambda の中継も DataSync のタスクも要らず、コピーは AWS の内部で行われます。
@@ -109,6 +120,14 @@ Snowflake を使うデータレイクにとっての意味は、次のとおり�
 - **レプリケーションや同期の機能ではない。** コピーされるのは内容だけで、所有者と更新時刻は引き継がれず、スケジュールも変更の検知もありません。
 
 AWS は、同じリージョン内で、汎用バケットと FSx for ONTAP のボリュームにアタッチした access point の間の両方向について、`CopyObject` と `UploadPartCopy` をドキュメントに記載しています（[互換性の表](https://docs.aws.amazon.com/fsx/latest/ONTAPGuide/access-points-for-fsxn-object-api-support.html)、2027-01-02 に確認）。この README には、コピーの方向ごとの結果を書いていません。
+
+#### 例: 確認と承認つきのアーカイブと取り込み
+
+公開済みの例が、両方向のコピーを使っています。記事（[日本語](https://hakobiya.hatenablog.com/entry/fsxn-s3ap-archive-verify-delete)、[英語](https://dev.to/aws-builders/archiveless-archive-and-ingest-between-fsx-for-ontap-and-s3-with-checks-and-approval-as-reusable-3n2i)）と、再利用できるコード [archive-verify-delete](https://github.com/Yoshiki0705/FSx-for-ONTAP-S3AccessPoints-Serverless-Patterns/blob/main/solutions/data-lifecycle/archive-verify-delete/README.en.md) です。以下の数値は、この記事の測定で、このリポジトリでは再実行していません。
+
+- **着想。** 何年も残り、ほとんど開かれないファイルを、ボリュームから S3 Glacier のストレージクラスへコピーし、元と一致するかを確かめ、人が承認した後にだけボリュームから取り除きます。取り込み処理は逆向きで、バケットのオブジェクトをファイルとしてボリュームへコピーし、何も取り除きません。どちらも S3 Access Points を通ります。
+- **実装。** AWS Step Functions のステートマシンが、コピー、整合性チェック、承認を進めます。Amazon DynamoDB のテーブルが、どのファイルがどのキーにあるかを記録し、AWS Lambda 関数が承認を記録します。コピーが整合性チェックに通り、人が承認したファイルだけを取り除きます。
+- **検証**（ap-northeast-1、2026-11-24 から 2026-12-09、特に書かない限り各手順 1 回）。戻した 6 ファイル（うち 1 つは 5.5 GiB）の SHA-256 が、コピー前の値と一致しました（2026-11-26）。承認の前にコピーを書き換えても、承認を待つ間にコピー元を書き換えても、取り除きは止まりました。Access Point から別のリージョン（大阪）のバケットへのコピーは `AccessDenied` になり、ボリュームと同じリージョン（東京）のバケットから大阪のバケットへのコピーは成功しました。この記事の Access Point からバケットへのコピーは、上の表の `403 AccessDenied`（2026-12-21 以降）より前の測定です。
 
 ## 機能ごとのデータの置き場所
 

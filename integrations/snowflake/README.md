@@ -135,6 +135,17 @@ Requirements Snowflake lists for an S3-compatible endpoint ([documentation](http
 
 AWS added server-side copy between S3 general purpose buckets and S3 Access Points for Amazon FSx in November 2026 (`CopyObject` and `UploadPartCopy`, same Region only). Before that, moving objects meant downloading and uploading each one from a server you run ([What's New](https://aws.amazon.com/about-aws/whats-new/2026/11/s3-access-points-server-side-copy-fsx/)). The destination access point accepts only SSE-FSX encryption and the `FSX_ONTAP` storage class, and uploads are limited to 50 GiB per object ([compatibility table](https://docs.aws.amazon.com/fsx/latest/ONTAPGuide/access-points-for-fsxn-object-api-support.html)). Measurements of the copy itself are in [an earlier article](https://dev.to/aws-builders/server-side-copy-between-fsx-for-ontap-s3-access-points-and-s3-buckets-eight-s3-storage-classes-3048).
 
+Results by direction in this verification (ap-northeast-1):
+
+| Direction | Result in this verification |
+|---|---|
+| S3 general purpose bucket to S3 Access Points | `CopyObject` succeeded, read back with the same size and content (2027-01-02, one 39-byte object; [log](../../verification-pack/snowflake/evidence/2027-01-02/x4-copy-bucket-to-ap-log.md)) |
+| S3 Access Points to S3 general purpose bucket | Not run in this verification. An earlier record from another verification ([Japanese note](https://github.com/Yoshiki0705/FSx-for-ONTAP-Adoption-Playbook/blob/main/docs/ja/domains/data-utilization/notes/access-point-to-bucket-copy-denied.md)) shows success up to 2026-12-08 and `403 AccessDenied` from 2026-12-21 |
+
+![Server-side copy from a general purpose bucket to S3 Access Points succeeded on 2027-01-02, and the opposite direction was not run in this verification](../../docs/images/s3ap-copy-directions-en.svg)
+
+Figure: server-side copy by direction
+
 Why it matters for a data lake that uses Snowflake:
 
 - **Feeding the documented path without a relay.** Snowflake documents standard Amazon S3 as an external stage and external volume target. According to AWS, copying selected files from the volume to a bucket needs no EC2 or Lambda relay and no DataSync task, and the copy happens inside AWS.
@@ -143,6 +154,14 @@ Why it matters for a data lake that uses Snowflake:
 - **Not a replication or sync feature.** Only content is copied: owner and modification time are not kept, and there is no schedule or change detection.
 
 AWS documents `CopyObject` and `UploadPartCopy` in both directions between a general purpose bucket and an access point attached to an FSx for ONTAP volume, in the same Region ([compatibility table](https://docs.aws.amazon.com/fsx/latest/ONTAPGuide/access-points-for-fsxn-object-api-support.html), read 2027-01-02). This README does not report results by copy direction.
+
+#### Example: archive and ingest with checks and approval
+
+A published example puts both directions to use: an article ([Japanese](https://hakobiya.hatenablog.com/entry/fsxn-s3ap-archive-verify-delete), [English](https://dev.to/aws-builders/archiveless-archive-and-ingest-between-fsx-for-ontap-and-s3-with-checks-and-approval-as-reusable-3n2i)) and its reusable code, [archive-verify-delete](https://github.com/Yoshiki0705/FSx-for-ONTAP-S3AccessPoints-Serverless-Patterns/blob/main/solutions/data-lifecycle/archive-verify-delete/README.en.md). The figures below come from that article, not from a re-run in this repository.
+
+- **Idea.** Files that stay for years and are rarely opened are copied from the volume to an S3 Glacier storage class, checked against the source, and removed from the volume only after a person approves. The ingest process goes the other way: it copies bucket objects to the volume as files and removes nothing. Both go through S3 Access Points.
+- **Implementation.** AWS Step Functions state machines run the copy, the integrity check and the approval. An Amazon DynamoDB table records which file sits under which key, and an AWS Lambda function records the approval. A file is removed only when its copy passes the check and a person approves.
+- **Verification** (ap-northeast-1, 2026-11-24 to 2026-12-09, each step once unless noted). Six restored files, one of them 5.5 GiB, matched the SHA-256 values taken before the copy (2026-11-26). Rewriting the copy before approval, or rewriting the source during the wait, stopped the removal. The copy from an access point to a bucket in another Region (Osaka) returned `AccessDenied`, and the copy from a bucket in the volume's Region (Tokyo) to that Osaka bucket succeeded. The article's copy from an access point to a bucket predates the `403 AccessDenied` in the table above (2026-12-21).
 
 ## Data Location by Feature
 

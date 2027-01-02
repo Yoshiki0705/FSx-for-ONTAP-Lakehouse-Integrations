@@ -97,7 +97,7 @@ s3://<s3ap-alias>/gold/      # ビジネスレディ集計
 
 ![FSx for ONTAP のファイルを AWS DataSync か CopyObject で汎用 S3 バケットへコピーし、Databricks が Unity Catalog の外部ボリュームからバケットを読む](../../../../docs/images/databricks-standard-s3-staging.svg)
 
-図: 汎用バケットへコピーして Unity Catalog から使う経路（コピー自体は測っていない）
+図: 汎用バケットへコピーして Unity Catalog から使う経路（DataSync は測っていない。access point からの `CopyObject` はこの再測定では実施していない。[以前の記録](https://github.com/Yoshiki0705/FSx-for-ONTAP-Adoption-Playbook/blob/main/docs/ja/domains/data-utilization/notes/access-point-to-bucket-copy-denied.md)を参照）
 
 **推奨される暫定パス**: FSx for ONTAP から標準 S3 バケットにデータを同期（DataSync）し、その S3 バケットを UC External Location として登録。
 

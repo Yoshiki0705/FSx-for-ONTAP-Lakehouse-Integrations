@@ -18,7 +18,7 @@
         <mxCell id="e2" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=open;endFill=0;strokeColor=#E6EDF3;strokeWidth=1;fontSize=22;fontColor=#E6EDF3;labelBackgroundColor=#21262D;" edge="1" source="fsxn" target="s3ap" parent="1">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="e3" value="CopyObject (not measured)" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=open;endFill=0;strokeColor=#E6EDF3;strokeWidth=1;fontSize=22;fontColor=#E6EDF3;labelBackgroundColor=#21262D;" edge="1" source="s3ap" target="bucket" parent="1">
+        <mxCell id="e3" value="CopyObject (not run this time)" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=open;endFill=0;strokeColor=#E6EDF3;strokeWidth=1;fontSize=22;fontColor=#E6EDF3;labelBackgroundColor=#21262D;" edge="1" source="s3ap" target="bucket" parent="1">
           <mxGeometry x="0.5" relative="1" as="geometry">
             <mxPoint as="offset" x="0" y="0" />
           </mxGeometry>
@@ -46,8 +46,8 @@
         <mxCell id="dbx" value="Databricks&lt;br&gt;(AI functions / Genie)" style="rounded=1;whiteSpace=wrap;html=1;dashed=0;strokeColor=#E6EDF3;fillColor=#21262D;align=center;verticalAlign=middle;fontSize=22;fontColor=#E6EDF3;" vertex="1" parent="1">
           <mxGeometry x="1115" y="414" width="330" height="72" as="geometry" />
         </mxCell>
-        <mxCell id="d-notes" value="&lt;b&gt;Notes&lt;/b&gt;&lt;br&gt;&lt;b&gt;*1 How the copy is made&lt;/b&gt;&lt;br&gt;AWS documents both DataSync and CopyObject. This&lt;br&gt;article did not measure CopyObject&lt;br&gt;&lt;b&gt;*2 Where the data sits&lt;/b&gt;&lt;br&gt;Databricks reads the copy. The original files stay&lt;br&gt;on FSx for ONTAP" style="rounded=1;whiteSpace=wrap;html=1;dashed=1;dashPattern=8 4;strokeColor=#E6EDF3;fillColor=#21262D;align=left;verticalAlign=top;spacingLeft=10;spacingTop=4;fontSize=22;fontColor=#E6EDF3;" vertex="1" parent="1">
-          <mxGeometry x="805" y="600" width="640" height="238" as="geometry" />
+        <mxCell id="d-notes" value="&lt;b&gt;Notes&lt;/b&gt;&lt;br&gt;&lt;b&gt;*1 How the copy is made&lt;/b&gt;&lt;br&gt;AWS documents both DataSync and CopyObject.&lt;br&gt;CopyObject was not run in this re-measurement. An&lt;br&gt;earlier record shows success up to 2026-12-08 and&lt;br&gt;403 from 2026-12-21&lt;br&gt;&lt;b&gt;*2 Where the data sits&lt;/b&gt;&lt;br&gt;Databricks reads the copy. The original files stay&lt;br&gt;on FSx for ONTAP" style="rounded=1;whiteSpace=wrap;html=1;dashed=1;dashPattern=8 4;strokeColor=#E6EDF3;fillColor=#21262D;align=left;verticalAlign=top;spacingLeft=10;spacingTop=4;fontSize=22;fontColor=#E6EDF3;" vertex="1" parent="1">
+          <mxGeometry x="805" y="600" width="640" height="302" as="geometry" />
         </mxCell>
       </root>
     </mxGraphModel>

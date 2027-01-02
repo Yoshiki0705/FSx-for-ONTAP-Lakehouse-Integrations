@@ -46,8 +46,8 @@
         <mxCell id="dbx" value="Databricks&lt;br&gt;(Unity Catalog)" style="rounded=1;whiteSpace=wrap;html=1;dashed=0;strokeColor=#232F3E;fillColor=#FFFFFF;align=center;verticalAlign=middle;fontSize=21;fontColor=#232F3E;" vertex="1" parent="1">
           <mxGeometry x="1110" y="418" width="270" height="64" as="geometry" />
         </mxCell>
-        <mxCell id="d-notes" value="&lt;b&gt;Notes&lt;/b&gt;&lt;br&gt;&lt;b&gt;*1 Direct reads over the S3 API&lt;/b&gt;&lt;br&gt;The Unity Catalog external location and external&lt;br&gt;volume were created; the four reads tried were denied&lt;br&gt;&lt;b&gt;*2 Copy to a general purpose bucket&lt;/b&gt;&lt;br&gt;AWS documents DataSync and same-Region server-side&lt;br&gt;copy. The copy was not measured here" style="rounded=1;whiteSpace=wrap;html=1;dashed=1;dashPattern=8 4;strokeColor=#232F3E;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=10;spacingTop=4;fontSize=21;fontColor=#232F3E;" vertex="1" parent="1">
-          <mxGeometry x="740" y="600" width="640" height="231" as="geometry" />
+        <mxCell id="d-notes" value="&lt;b&gt;Notes&lt;/b&gt;&lt;br&gt;&lt;b&gt;*1 Direct reads over the S3 API&lt;/b&gt;&lt;br&gt;The Unity Catalog external location and external&lt;br&gt;volume were created; the four reads tried were denied&lt;br&gt;&lt;b&gt;*2 Copy to a general purpose bucket&lt;/b&gt;&lt;br&gt;AWS documents DataSync and same-Region server-side&lt;br&gt;copy. DataSync was not measured here. Copy from&lt;br&gt;access points to a bucket was not run this time (an&lt;br&gt;earlier record exists)" style="rounded=1;whiteSpace=wrap;html=1;dashed=1;dashPattern=8 4;strokeColor=#232F3E;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=10;spacingTop=4;fontSize=21;fontColor=#232F3E;" vertex="1" parent="1">
+          <mxGeometry x="740" y="600" width="640" height="293" as="geometry" />
         </mxCell>
       </root>
     </mxGraphModel>
