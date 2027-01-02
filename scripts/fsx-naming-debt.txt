@@ -188,10 +188,10 @@ integrations/snapmirror-flexcache-multicloud/stakeholder-briefs/02-netapp-bu-eng
 integrations/snapmirror-flexcache-multicloud/stakeholder-briefs/03-aws-community-public-summary.md 4
 integrations/snapmirror-flexcache-multicloud/stakeholder-briefs/04-netapp-field-tmc-ctc-brief.md 8
 integrations/snapmirror-flexcache-multicloud/stakeholder-briefs/05-serving-replicated-data-to-analytics.md 6
-integrations/snowflake/README.md 14
+integrations/snowflake/README.md 13
 integrations/snowflake/docs/en/ai-demo-guide.md 5
 integrations/snowflake/docs/en/setup-guide.md 1
-integrations/snowflake/docs/ja/README.md 14
+integrations/snowflake/docs/ja/README.md 13
 integrations/snowflake/docs/ja/ai-demo-guide.md 5
 integrations/snowflake/docs/ja/setup-guide.md 1
 integrations/snowflake/docs/ja/snowpipe-integration.md 1

@@ -2,42 +2,33 @@
 
 🌐 **English** | [日本語](docs/ja/README.md)
 
-> **Validation Status: ✅ Verified for read and governance paths (with `AWS_ACCESS_POINT_ARN`)**
->
-> Snowflake can query FSx for ONTAP S3 Access Point data when the external stage is configured with `AWS_ACCESS_POINT_ARN`.
->
-> **Verified**: LIST, SELECT, External Table, COPY INTO load, Directory Table, Governance Tags.
-> Added 2026-08-06: JSON/Avro/ORC reads, Snowpark `SnowflakeFile.open`, a Dynamic Table
-> over data landed from the Access Point, and `COPY INTO` a Managed Iceberg Table on an
-> External Volume — end to end
-> ([evidence](../../verification-pack/snowflake/evidence/2026-08-06/evidence-record.yaml)).
->
-> **Not validated or not suitable**: Snowpipe AUTO_REFRESH, Iceberg write-back to the
-> Access Point, transactional table writes, presigned URL as a governed production path,
-> COPY INTO 64-day deduplication (needs 64 days of elapsed time), Horizon Catalog
-> enforcement on external engines, PrivateLink (needs Business Critical).
->
-> **Unload is a trap, not a no-op.** `COPY INTO @stage` against an AP-backed stage is not
-> refused: the object is written and is intact, then the statement fails with
-> `Remote upload failed checksum validation` because FSx for ONTAP reports encryption as
-> `aws:fsx`. A complete object is left behind while the caller is told the write failed.
-> If you have tried this, list the target prefix and remove orphans. See
-> [BLK-009](../../docs/en/blocker-tracker.md).
->
-> **Dynamic Table constraint**: a Dynamic Table cannot select from an EXTERNAL TABLE, so
-> the stage has to be landed into a standard table first.
->
-> **Ingestion, specifically**: Snowpipe is event-driven and cannot be scheduled.
-> For scheduled ingestion use a **Snowflake Task running COPY INTO** — a
-> different feature, and one that is verified. The Lambda-polling workaround that
-> synthesizes S3 notifications is verified on the AWS side only, and six defects
-> were found in its published artifacts. See
-> [Snowpipe Verification Results](docs/en/snowpipe-verification-results.md).
->
-> **ListObjectsV2 latency correction**: earlier revisions of this repository
-> quoted 30-80x native S3. Re-measured 2026-08-05 at **1.3-1.4x** for up to 5,000
-> objects; the 30-80x figure did not reproduce and has been withdrawn
-> ([BLK-006](../../docs/en/blocker-tracker.md)).
+> **Support status: not a configuration that Snowflake's public documentation describes.**
+> Snowflake documents S3 access points for Amazon S3 ([CREATE STAGE](https://docs.snowflake.com/en/sql-reference/sql/create-stage), [9.1 release notes, January 2025](https://docs.snowflake.com/en/release-notes/2025/9_01)). Neither page mentions FSx for ONTAP S3 Access Points (read 2026-12-25).
+> The results below show what ran in one test environment. They are not a statement of support from Snowflake, AWS or NetApp. Confirm the configuration with Snowflake before production use.
+
+| Area | Ran in the test environment (2027-01-02) | What the public documentation says |
+|---|---|---|
+| SELECT, External Table, COPY INTO, Directory Table on a stage with `AWS_ACCESS_POINT_ARN` | Ran | Snowflake: `AWS_ACCESS_POINT_ARN` is required when the stage URL is an access point alias. AWS: the access point supports GetObject, HeadObject and ListObjectsV2 |
+| The same stage without `AWS_ACCESS_POINT_ARN` | LIST succeeds. SELECT and COPY INTO fail with `access denied`. An External Table is created and returns 0 rows without an error | Not described |
+| `AI_*` functions on External Table columns and on files in the stage (text, PDF OCR, image) | Ran | Not described for this storage |
+| Managed Iceberg Table on a standard Amazon S3 external volume, loaded from the stage | Ran. Athena returned the same rows | Standard Amazon S3 is a documented target |
+| External volume on the access point (Iceberg write) | Fails at `SYSTEM$VERIFY_EXTERNAL_VOLUME` with `MD5 mismatch` | AWS: conditional writes are not supported, and the ETag is not an MD5 digest |
+| Snowpipe auto-ingest, `AUTO_REFRESH` | Not available | AWS: `GetBucketNotificationConfiguration` is not supported |
+| Unload (`COPY INTO @stage`) | Fails and leaves a complete object | Not described |
+| Server-side copy between a standard S3 bucket and the access point (`CopyObject`) | Results by copy direction are not reported in this README | AWS: documented in both directions between a general purpose bucket and an access point in the same Region ([compatibility table](https://docs.aws.amazon.com/fsx/latest/ONTAPGuide/access-points-for-fsxn-object-api-support.html), read 2027-01-02; [What's New](https://aws.amazon.com/about-aws/whats-new/2026/11/s3-access-points-server-side-copy-fsx/)) |
+| Registering the access point as S3-compatible storage | Snowflake's public test suite: 6 of 9 items passed (see below) | Snowflake: the endpoint must pass its test suite and the storage vendor must support it. The NetApp product in Snowflake's list is StorageGRID |
+
+Test conditions: Snowflake 10.44.109 (Enterprise, AWS ap-northeast-1), X-Small warehouse, FSx for ONTAP SINGLE_AZ_1 with 128 MBps and ONTAP 9.17.1 or later, internet-origin access point, one run per condition. The access point's file system user was of type WINDOWS (AD). The read checks were repeated with a UNIX-type user (root) on a UNIX-style volume and gave the same results. A UNIX-type user on an NTFS-style volume was denied by the file system. Logs: [evidence](../../verification-pack/snowflake/evidence/2027-01-02/).
+
+**S3-compatible test suite.** The public suite ([snowflake-s3compat-api-test-suite](https://github.com/snowflakedb/snowflake-s3compat-api-test-suite), commit 0fe360f) ran against the access point alias with `--skip-large`. `getBucketRegion`, `getObject`, `listObjectsV2` (1,100 objects), `deleteObject`, `deleteObjects` and `generatePresignedUrl` passed. `getObjectMetadata` and `copyObject` failed on an ETag comparison. `putObject` with user metadata returned 403. The run used session credentials through a local change to the suite's credential provider ([record](../../verification-pack/snowflake/evidence/2027-01-02/s3compat-suite-result.md)). Passing or failing this suite does not make the configuration supported.
+
+**Unload is not a no-op.** `COPY INTO @stage` against an access point stage is not refused. The object is written intact, then the statement fails with `Remote upload failed checksum validation`. Check the target prefix and remove the leftover object ([BLK-009](../../docs/en/blocker-tracker.md)). `SYSTEM$VERIFY_EXTERNAL_VOLUME` on an access point also leaves a 21-byte test object for each attempt.
+
+**Dynamic Table.** A Dynamic Table cannot select from an External Table (`Object ref ... of type EXTERNAL_TABLE not supported`). Load a standard table with `COPY INTO` first.
+
+**New files.** An External Table and a Directory Table show new files only after a REFRESH. A Snowflake Task that runs `ALTER EXTERNAL TABLE ... REFRESH` or `COPY INTO` every minute made a new file visible after 59 seconds. Snowpipe is event-driven and cannot be scheduled. The Lambda-polling workaround that synthesizes S3 notifications was checked on the AWS side only, and six defects were found in its published artifacts ([results](docs/en/snowpipe-verification-results.md)).
+
+**ListObjectsV2 latency.** Earlier revisions quoted 30-80x native S3. It was re-measured on 2026-08-05 at 1.3-1.4x for up to 5,000 objects, and the 30-80x figure was withdrawn ([BLK-006](../../docs/en/blocker-tracker.md)).
 
 ## Start here
 
@@ -53,51 +44,58 @@ to a working setup if this is your first time.
 
 ## Observed Results
 
+One run per condition on 2027-01-02 (conditions above). Errors are quoted in the [logs](../../verification-pack/snowflake/evidence/2027-01-02/b-arn-log.md).
+
 | Operation | Without `AWS_ACCESS_POINT_ARN` | With `AWS_ACCESS_POINT_ARN` |
 |---|:---:|:---:|
-| Storage Integration | ✅ | ✅ |
-| Stage creation | ✅ | ✅ |
+| Storage Integration, stage creation | ✅ | ✅ |
 | LIST @stage | ✅ | ✅ |
-| SELECT @stage (Parquet) | ❌ Access Denied | ✅ |
-| SELECT @stage (CSV) | ❌ | ✅ |
-| External Table | ❌ | ✅ |
-| COPY INTO (load) | ❌ | ✅ |
-| Governance Tags | N/A | ✅ |
+| SELECT @stage (Parquet, CSV) | ❌ `access denied` | ✅ |
+| External Table | ⚠️ created, returns 0 rows, no error | ✅ |
+| COPY INTO (load) | ❌ `access denied` | ✅ |
+| Directory Table | ✅ | ✅ |
+| Governance Tags | Not re-run | ✅ (2026-05-24) |
 | Snowpipe (auto-ingest) | ❌ | ❌ (S3 Event Notifications not supported) |
-| Iceberg Table write | ❌ | ❌ (conditional writes not supported) |
-| GET_PRESIGNED_URL | ✅ (observed) | ✅ |
+| Iceberg on an access point external volume | ❌ | ❌ `MD5 mismatch` at `SYSTEM$VERIFY_EXTERNAL_VOLUME` |
+| GET_PRESIGNED_URL | ✅ (2026-05-23) | ✅ |
+
+Snowflake does not document the cause of the `access denied` without the ARN. The CloudTrail `AssumeRole` records (2027-01-02, us-east-1) show the session policy that Snowflake attaches when it assumes the role. For a stage without the ARN, its resources are the alias written as a bucket ARN (`arn:aws:s3:::<alias>` and `/*`). For a stage with the ARN, they also include the access point ARN and `accesspoint/<name>/object/*`. `LIST` matches the bucket-form ARN, and object reads are authorized against the access point ARN. The same IAM role could list, get and head the object with the AWS CLI on 2026-05-23. Snowflake does not document this mechanism ([record](../../verification-pack/snowflake/evidence/2027-01-02/cloudtrail-session-policy.md)).
 
 ## Partner Decision Card (Quick Reference)
 
-| Requirement | Status | Action |
-|---|:---:|---|
-| Query NAS files from Snowflake | ✅ | Set `AWS_ACCESS_POINT_ARN` on stage |
-| Governed external tables | ✅ | Create External Table + apply tags |
-| Unstructured data catalog | ✅ | Enable Directory Table + manual REFRESH |
-| AI text processing (OCR, summarize, translate) | ✅ | Cortex functions on External Table — no copy needed |
-| AI Vision (image analysis) | ✅ | COPY FILES to internal stage → TO_FILE workaround |
-| AI RAG / Semantic Search (Cortex Search) | ✅ | External Table → COPY INTO → Cortex Search Service (198ms query) |
-| Automated enrichment (Dynamic Table) | ✅ | External Table → Dynamic Table (TARGET_LAG = '1 hour', FULL refresh) — confirmed May 2026 |
-| Share curated data with partners | ✅ | External Table or Dynamic Table → Snowflake Data Sharing |
-| Open format for multi-engine access | ✅ | COPY INTO → Managed Iceberg Table → Databricks/Athena can read — confirmed May 2026 |
-| Scheduled ingestion (every N minutes) | ✅ | Snowflake Task + COPY INTO — Snowpipe itself cannot be scheduled |
-| Real-time auto-ingest (Snowpipe) | ❌ | No S3 Event Notifications. Synthesized-notification workarounds are [unverified end-to-end](docs/en/snowpipe-verification-results.md) |
-| Iceberg write-back on FSx for ONTAP S3 AP | ❌ | Use native S3 for transactional writes |
+Each "Ran" entry is one run in the test environment on 2027-01-02 unless a date is given. It does not mean Snowflake supports the configuration.
+
+| Requirement | Result | Data location | What to do |
+|---|---|---|---|
+| Query NAS files from Snowflake | Ran | FSx for ONTAP. Read at query time | Set `AWS_ACCESS_POINT_ARN` on the stage. Without it an External Table returns 0 rows with no error |
+| Governed external tables | Ran (2026-05-24) | FSx for ONTAP | Create an External Table and apply tags |
+| Unstructured data catalog | Ran | FSx for ONTAP | Directory Table. New files appear after REFRESH |
+| AI text processing (translate, classify, summarize, extract) | Ran with `AI_*` functions | FSx for ONTAP. Read at query time | `AI_*` functions on External Table columns. The legacy `SNOWFLAKE.CORTEX.*` functions are blocked on new accounts (error 399270) |
+| AI Vision and PDF OCR | Ran directly on a stage that carries `AWS_ACCESS_POINT_ARN`. In 2026-05 the same step needed `COPY FILES` | FSx for ONTAP | `AI_COMPLETE` with `TO_FILE`, and `AI_PARSE_DOCUMENT`. On a stage without the ARN, `TO_FILE` returns `Remote file ... was not found`. Accuracy differs by model (one model read a lot number wrongly in the same test). The two image models tested need `CORTEX_ENABLED_CROSS_REGION` (they failed with `DISABLED`), so inference can run in another region |
+| AI RAG / semantic search (Cortex Search) | Ran | Snowflake (copy) | `COPY INTO` a table, then create the service. 1,000 rows, 10 `SEARCH_PREVIEW` queries: 162-216 ms server-side |
+| Automated enrichment (Dynamic Table) | Ran through a standard table | Snowflake (copy) | `COPY INTO` a standard table, then the Dynamic Table. An External Table as the source is rejected |
+| Share curated data with partners | Not re-run | Snowflake | Unchanged from the earlier revision |
+| Open format for multi-engine access | Ran for Snowflake and Athena | Standard Amazon S3 (not FSx for ONTAP) | `COPY INTO` a Managed Iceberg Table on a standard S3 external volume. Athena read it through a Glue table. Databricks: the Parquet data file was readable through a Unity Catalog External Location; reading it as an Iceberg table failed on the three paths tried, including a Glue foreign catalog (2027-01-02, [evidence](../../verification-pack/databricks/evidence/2027-01-02/b-c-d-log.md)) |
+| Scheduled ingestion | Ran | Snowflake (copy) | A Task with `COPY INTO` or `ALTER EXTERNAL TABLE ... REFRESH`. A 1-minute schedule showed a new file after 59 seconds |
+| Real-time auto-ingest (Snowpipe) | ❌ | — | No S3 Event Notifications. The synthesized-notification workarounds are [checked on the AWS side only](docs/en/snowpipe-verification-results.md) |
+| Iceberg on an FSx for ONTAP access point | ❌ | — | Use standard Amazon S3 |
 
 > Choose Snowflake when governed external tables, AI functions, data sharing, or multi-engine Iceberg interoperability are required. Choose Athena when lightweight AWS-native serverless SQL over NAS data is sufficient.
 
 ### Partner Conversation Script
 
-**For customers with NAS data + AI requirements:**
-> "Snowflake can query and run AI on your FSx for ONTAP NAS data directly — without copying. Eight out of ten tested Cortex AI functions work on FSx data, including OCR, summarization, translation, and semantic search (Cortex Search at 198ms query latency). For image analysis, a one-step staging workaround enables Vision AI. All with full governance: tags, masking, and row-level security on the same data your NFS/SMB users access."
+**For customers with NAS data and AI requirements:**
+> "Snowflake's `AI_*` functions ran on files and table columns stored on FSx for ONTAP in our test: translation, classification, summarization, PDF OCR and image reading. The data stays stored on FSx for ONTAP and is read at query time. Snowflake's public documentation does not list this storage, so this is a tested configuration, not a supported one. Confirm it with Snowflake for your case."
 
 **For customers concerned about data movement:**
-> "With External Tables, your data stays on FSx for ONTAP. No copy to Snowflake storage. Same files accessible via NFS, SMB, and S3 AP simultaneously. ONTAP features like Snapshot, FlexClone, and SnapLock continue to protect the data. Snowflake adds governance and AI on top — without owning the storage."
+> "With an External Table, the data is stored on FSx for ONTAP and is read by Snowflake when a query runs. The read data is transferred to Snowflake's compute for processing. `COPY INTO`, Cortex Search, Dynamic Tables and Managed Iceberg Tables create a copy in Snowflake storage or in a standard S3 bucket. The same files stay reachable over NFS and SMB, and ONTAP features such as Snapshot continue to apply to the volume."
 
-**For customers evaluating Snowflake vs Databricks for NAS integration:**
-> "Snowflake's External Table with `AWS_ACCESS_POINT_ARN` provides governed read access today — including AI functions. Databricks Unity Catalog currently cannot create tables on S3 Access Points due to a session policy limitation. For governed analytics on NAS data, Snowflake is the validated path."
+**For customers comparing Snowflake and Databricks for NAS data:**
+> In a 2026-05 test, Snowflake read an FSx for ONTAP S3 Access Point once the external stage (the Snowflake object that points at a storage location) carried the access point ARN in `AWS_ACCESS_POINT_ARN`. On 2027-01-02 this was re-measured on both sides. In Databricks (Trial account on AWS; Unity Catalog metastore and Serverless SQL warehouse in us-west-2; access point in ap-northeast-1 with a UNIX-type file system user; one run per operation), an External Location and External Volume on the access point alias were created, and the four reads tried (`LIST`, `read_files`, `list_files`, `to_file`) failed with authorization errors, `LIST` and `read_files` with HTTP 403. The AWS error said no session policy allowed the request, and the CloudTrail `AssumeRole` record showed that the session policy Unity Catalog attached names the alias as a bucket ARN. An access point on a general purpose S3 bucket was denied the same way, so this is not specific to FSx for ONTAP ([evidence](../../verification-pack/databricks/evidence/2027-01-02/b-c-d-log.md), [BLK-001](../../docs/en/blocker-tracker.md#blk-001-uc-credential-vending-does-not-authorise-s3-ap-reads)).
+>
+> The two products differ in what a user can set. Snowflake has a stage property that takes the access point ARN. On Databricks, no field naming an access point was found on the External Location creation screen, in the Databricks CLI `external-locations create` options, or on the External Location documentation page (checked 2027-01-02; other Databricks pages were not read). Neither configuration is described in the vendor documentation that was read: the Snowflake path is a tested configuration, not a documented one, and the Databricks path is not readable in these tests. Choose by where your governance and compute already live, and test in your own environment.
 
-> **Note (using Databricks via standard-S3 staging)**: the above assumes querying an FSx for ONTAP S3 Access Point directly. With Databricks, staging to a standard S3 bucket makes unstructured-data AI work under UC governance (`ai_query` Vision, `ai_parse_document` OCR, `FILE EXTERNAL`, AI Functions, Genie) — verified in the [standard-S3 PoC](../../docs/en/databricks-standard-s3-unstructured-poc.md) ([日本語](../../docs/ja/databricks-standard-s3-unstructured-poc.md)). An organization using both engines can choose by use: zero-copy in-place querying (Snowflake External Table) versus governed processing after staging to standard S3 (either engine)."
+> **Note (Databricks via standard-S3 staging)**: the statements above concern reading an FSx for ONTAP S3 Access Point directly. With Databricks, copying the files to a general purpose S3 bucket and registering that bucket in Unity Catalog made `ai_query` (image), `ai_parse_document`, `FILE EXTERNAL`, `ai_classify`, `ai_analyze_sentiment`, `ai_gen` and Genie work (re-measured 2027-01-02; Serverless SQL warehouse in us-west-2, bucket in ap-northeast-1). One model name from the earlier test, `databricks-claude-3-7-sonnet`, was not in this workspace's model list and failed. In the Genie test, one question asked three times returned the same SQL each time, and its total did not match the expected all-rows total (other wordings were not tried). See the [standard-S3 PoC](../../docs/en/databricks-standard-s3-unstructured-poc.md). Reading in place (Snowflake External Table) and processing after staging to standard S3 (either engine) suit different requirements.
 
 ### Customer Qualification Questions
 
@@ -122,6 +120,40 @@ Use these questions to determine the right architecture pattern:
 5. **Multi-protocol access**: Do NFS/SMB users need to access the same data that Snowflake queries?
    - Yes → External Table (zero-copy, multi-protocol)
    - No → Either pattern works
+
+## Alternative Paths and Support Status
+
+| Path | Where the data is stored | Copy | Support status |
+|---|---|---|---|
+| FSx for ONTAP → AWS DataSync (or another copy tool) → standard Amazon S3 → Snowflake external stage | Standard Amazon S3 | Yes | Standard Amazon S3 is a documented Snowflake target. The copy tool follows its own documentation |
+| FSx for ONTAP S3 Access Points → external stage with `AWS_ACCESS_POINT_ARN` (this directory) | FSx for ONTAP | No (read at query time) | Not described in Snowflake's documentation. Results in this directory are observations |
+| ONTAP S3 → S3-compatible external stage or external volume | ONTAP S3 | No | Snowflake's list names StorageGRID for NetApp. No list naming ONTAP S3 was found on 2026-12-25. Whether a customer can run ONTAP S3 on FSx for ONTAP is not confirmed: NetApp documents S3 for FSx for ONTAP from ONTAP 9.11, and a NetApp KB item treats the `amazon-fsx` S3 servers as Amazon-managed |
+
+Requirements Snowflake lists for an S3-compatible endpoint ([documentation](https://docs.snowflake.com/en/user-guide/data-load-s3-compatible-storage), read 2026-12-25): the endpoint passes the public test suite, the storage vendor supports it for Snowflake, Snowflake's cloud can reach it, requests use virtual-hosted style over HTTPS with a valid TLS certificate, and the endpoint has no port number. Endpoints other than Cloudflare R2 are enabled by contacting Snowflake Support.
+
+### Server-side copy between standard S3 and S3 Access Points
+
+AWS added server-side copy between S3 general purpose buckets and S3 Access Points for Amazon FSx in November 2026 (`CopyObject` and `UploadPartCopy`, same Region only). Before that, moving objects meant downloading and uploading each one from a server you run ([What's New](https://aws.amazon.com/about-aws/whats-new/2026/11/s3-access-points-server-side-copy-fsx/)). The destination access point accepts only SSE-FSX encryption and the `FSX_ONTAP` storage class, and uploads are limited to 50 GiB per object ([compatibility table](https://docs.aws.amazon.com/fsx/latest/ONTAPGuide/access-points-for-fsxn-object-api-support.html)). Measurements of the copy itself are in [an earlier article](https://dev.to/aws-builders/server-side-copy-between-fsx-for-ontap-s3-access-points-and-s3-buckets-eight-s3-storage-classes-3048).
+
+Why it matters for a data lake that uses Snowflake:
+
+- **Feeding the documented path without a relay.** Snowflake documents standard Amazon S3 as an external stage and external volume target. According to AWS, copying selected files from the volume to a bucket needs no EC2 or Lambda relay and no DataSync task, and the copy happens inside AWS.
+- **Getting features the access point lacks.** The access point has no S3 event notifications, Object Lock or lifecycle rules. A copy into a standard bucket makes those available, and bucket notifications are what Snowpipe auto-ingest needs. This was not run end to end.
+- **Returning results to NAS users.** Snowflake can write to a standard bucket (unload to the access point is not usable, see above). A server-side copy from the bucket to the access point then places the files on the volume for NFS and SMB users. The Snowflake unload to a standard bucket was not run.
+- **Not a replication or sync feature.** Only content is copied: owner and modification time are not kept, and there is no schedule or change detection.
+
+AWS documents `CopyObject` and `UploadPartCopy` in both directions between a general purpose bucket and an access point attached to an FSx for ONTAP volume, in the same Region ([compatibility table](https://docs.aws.amazon.com/fsx/latest/ONTAPGuide/access-points-for-fsxn-object-api-support.html), read 2027-01-02). This README does not report results by copy direction.
+
+## Data Location by Feature
+
+| Feature | Where the data is stored | Copy |
+|---|---|---|
+| External Table, SELECT on the stage | FSx for ONTAP | No. The data read by a query is transferred to Snowflake compute |
+| `AI_*` functions on table columns, `AI_PARSE_DOCUMENT`, `AI_COMPLETE` with `TO_FILE` | FSx for ONTAP | No (read only). `CORTEX_ENABLED_CROSS_REGION` can send inference to another region |
+| `COPY INTO` a table, Cortex Search, Dynamic Table | Snowflake | Yes |
+| `COPY FILES` to an internal stage | Snowflake | Yes |
+| Managed Iceberg Table | Standard Amazon S3 (external volume) | Yes. Not stored on FSx for ONTAP |
+| Unload, Iceberg on an access point external volume | — | Not usable (see above) |
 
 ## Overview
 
@@ -148,7 +180,7 @@ External Stages, using them as the storage layer for External Tables and Iceberg
                           │                                            │
                           │  Storage Integration → External Stage      │
                           │       → External Table / Iceberg Table     │
-                          │       → Snowpipe (via FPolicy + SNS)       │
+                          │       → COPY INTO (Task-scheduled)         │
                           └────────────────────────────────────────────┘
 ```
 
@@ -161,20 +193,20 @@ External Stages, using them as the storage layer for External Tables and Iceberg
 
 | Operation | Supported | Notes |
 |-----------|-----------|-------|
-| ListObjectsV2 | ✅ | High latency (tens of seconds to minutes) |
+| ListObjectsV2 | ✅ | 1.3-1.4x native S3 up to 5,000 objects, 0.7x at 10,000 and 20,000 (see the latency note above). The earlier "tens of seconds to minutes" did not reproduce |
 | GetObject | ✅ | |
 | PutObject | ✅ | A single request up to 5 GiB; whole objects up to 50 GiB via multipart upload |
 | DeleteObject | ✅ | |
 | HeadObject | ✅ | |
-| **Pre-signed URL** | ✅ | AWS docs say unsupported, but works in practice |
-| **TO_FILE / FILE data type** | ❌ | "Remote file not found" — Cortex multimodal cannot resolve S3 AP files |
-| **PARSE_DOCUMENT** | ✅ | Uses different file access mechanism (stage path string) |
-| S3 Event Notifications | ❌ | Use FPolicy as alternative |
+| **Pre-signed URL** | ✅ | AWS lists Presign as supported (read 2026-12-25). `GET_PRESIGNED_URL()` also worked |
+| **TO_FILE / FILE data type** | ✅ (2027-01-02) | `AI_COMPLETE` with `TO_FILE` and `AI_PARSE_DOCUMENT` read files on the stage directly. In 2026-05 the legacy functions returned "Remote file not found" |
+| **AI_PARSE_DOCUMENT** | ✅ (2027-01-02) | The legacy `SNOWFLAKE.CORTEX.PARSE_DOCUMENT` is blocked on new accounts |
+| S3 Event Notifications | ❌ | `GetBucketNotificationConfiguration` is not supported. FPolicy does not see writes made through an access point (see the note in the ingestion section) |
 | Object Versioning | ❌ | |
 
-> ℹ️ **Note**: AWS's API support table lists `Presign` as Supported (read 2027-01-01; earlier versions said "Not supported"), and `GET_PRESIGNED_URL()` was confirmed working with FSx for ONTAP S3 AP.
+> ℹ **Pre-signed URLs**: AWS's API support table lists `Presign` as Supported (read 2027-01-01 and 2027-01-02; earlier versions said "Not supported"), and `GET_PRESIGNED_URL()` was confirmed working. A presigned URL is a path outside Snowflake query governance. It works until it expires with the signer's permissions, so control who can sign and the URL lifetime. Use `BUILD_SCOPED_FILE_URL` where access must stay under Snowflake privileges.
 
-> ⚠️ **TO_FILE limitation**: Snowflake's `TO_FILE()` function (used by multimodal AI_COMPLETE/Vision AI) cannot resolve files on FSx for ONTAP S3 AP external stages. Workaround: `COPY FILES` to an unencrypted internal stage (SNOWFLAKE_SSE), then use `TO_FILE(BUILD_SCOPED_FILE_URL(@internal_stage, path))`.
+> ⚠️ **TO_FILE**: in 2026-05, `TO_FILE()` with the legacy functions returned "Remote file not found" on this stage, and the workaround was `COPY FILES` to an internal stage with SNOWFLAKE_SSE encryption. On 2027-01-02, `AI_COMPLETE` with `TO_FILE('@stage', path)` read the PNG directly with two models, and `AI_PARSE_DOCUMENT` read the PDF directly, on a WINDOWS-type and a UNIX-type access point. On a stage **without** `AWS_ACCESS_POINT_ARN`, the same calls returned error 100112, `Remote file '...' was not found ... The required credentials may be missing or invalid`, while `LIST` and the Directory Table still worked. The error text of the 2026-05 failure therefore matches what a stage without the ARN produces today. Whether the 2026-05 stage lacked the ARN, or the service changed in between, is not known. Snowflake's release notes list two related changes without mentioning access points: `AI_COMPLETE` with documents on external stages (2026-04-02) and `AI_EXTRACT` / `AI_PARSE_DOCUMENT` on encrypted stages (2026-08-20). The current documentation says most functions that process media files need a stage with server-side encryption, and the stage used here had no `ENCRYPTION` setting ([Cortex AI Functions: Multimodal](https://docs.snowflake.com/en/user-guide/snowflake-cortex/ai-multimodal), read 2027-01-02). Logs: [../../verification-pack/snowflake/evidence/2027-01-02/x-additional-log.md](../../verification-pack/snowflake/evidence/2027-01-02/x-additional-log.md), [../../verification-pack/snowflake/evidence/2027-01-02/release-notes-research.md](../../verification-pack/snowflake/evidence/2027-01-02/release-notes-research.md).
 
 ## Data Format Support
 
@@ -199,20 +231,20 @@ Understanding the difference between internal (managed) tables and external tabl
 
 | Aspect | External Table (on FSx for ONTAP S3 AP) | Internal Table (COPY INTO) |
 |---|---|---|
-| **Data location** | Remains on FSx for ONTAP (zero-copy) | Copied into Snowflake-managed storage |
+| **Data location** | Stored on FSx for ONTAP. Read at query time and processed in Snowflake compute | Copied into Snowflake-managed storage |
 | **Data ownership** | Customer owns and manages data lifecycle | Snowflake manages storage lifecycle |
 | **DROP TABLE behavior** | Data NOT deleted (only metadata removed) | Data IS deleted from Snowflake storage |
 | **Multi-protocol access** | Same data via NFS/SMB/S3 AP simultaneously | Only accessible via Snowflake |
-| **Data freshness** | Real-time (reads current file state) | Stale until next COPY INTO / Snowpipe |
+| **Data freshness** | New or deleted files appear after a REFRESH (no `AUTO_REFRESH`) | Stale until next COPY INTO / Snowpipe |
 | **Query performance** | Slower (S3 API latency, no micro-partitions) | Faster (optimized micro-partitions, pruning) |
-| **Governance (Tags, Masking)** | ✅ Full support (Enterprise Edition) | ✅ Full support |
+| **Governance (Tags, Masking, Row Access)** | Tags and a masking policy ran on an External Table column (Enterprise, 2027-01-02). A row access policy cannot attach to a virtual column (error 003557) and ran through a view | ✅ Full support |
 | **Time Travel** | ❌ Not available | ✅ Available (up to 90 days) |
 | **Clustering / Optimization** | ❌ Not available | ✅ AUTO_CLUSTERING, OPTIMIZE |
 | **Cortex AI (text functions)** | ✅ Direct (SUMMARIZE, TRANSLATE, etc.) | ✅ Direct |
-| **Cortex AI (Vision/TO_FILE)** | ❌ TO_FILE blocked on FSx for ONTAP S3 AP | ✅ Works on internal stage |
+| **Cortex AI (Vision/TO_FILE)** | ✅ Ran directly on 2027-01-02 (blocked in 2026-05 with the legacy functions) | ✅ Works on internal stage |
 | **ONTAP features preserved** | ✅ Snapshot, FlexClone, Dedup, FPolicy | ❌ Data is outside ONTAP |
 | **Storage cost** | FSx for ONTAP only (no Snowflake storage) | FSx + Snowflake storage (duplicate) |
-| **Compliance (data residency)** | ✅ Data stays on FSx (controlled location) | ⚠️ Data in Snowflake-managed storage |
+| **Compliance (data residency)** | Stored on FSx. Read data is transferred to Snowflake compute for each query, and `CORTEX_ENABLED_CROSS_REGION` can send inference to another region | ⚠️ Data in Snowflake-managed storage |
 
 ### When to Use External Table (Zero-Copy Pattern)
 
@@ -233,8 +265,7 @@ FSx for ONTAP ──S3 AP──▶ Snowflake External Table ──▶ Query / Go
 **Limitations:**
 - No Time Travel, no clustering, no micro-partition optimization
 - Query performance depends on FSx for ONTAP S3 AP latency and file layout
-- TO_FILE (Vision AI) does not work directly — requires COPY FILES workaround
-- AUTO_REFRESH not available (manual REFRESH or scheduled Task required)
+- New files appear after a REFRESH (`AUTO_REFRESH` is not available). Use a scheduled Task
 
 ### When to Use Internal Table (COPY INTO Pattern)
 
@@ -247,10 +278,11 @@ FSx for ONTAP ──S3 AP──▶ COPY INTO ──▶ Snowflake Internal Table 
 **Choose Internal Table when:**
 - Maximum query performance is required (micro-partitions, pruning, clustering)
 - Time Travel (point-in-time queries, UNDROP) is needed
-- Vision AI / TO_FILE is required without workaround
 - Data transformation (ELT) is part of the pipeline
 - Snowflake-native features (streams, tasks, dynamic tables) are needed
 - Data can tolerate staleness between COPY INTO runs
+
+> **Observed 2027-01-02**: `COPY INTO` from an external stage with `AWS_ACCESS_POINT_ARN` into a Managed Iceberg Table on a standard Amazon S3 external volume worked. Athena read the same rows through a Glue table. A Dynamic Table cannot select from an External Table (`EXTERNAL_TABLE not supported`), so it goes through a standard table. Databricks read the Parquet data file, and could not read the table as an Iceberg table on the three paths tried. EMR was not tried. None of these is a configuration that Snowflake states it supports.
 
 **Limitations:**
 - Data is duplicated (FSx + Snowflake storage cost)
@@ -270,21 +302,29 @@ FSx for ONTAP
                                           Document AI (when TO_FILE is needed)
 ```
 
-**Best practice**: Use External Tables for governed read access and text-based AI. Use COPY FILES to internal stage only when Vision AI (TO_FILE) is required.
+**Best practice**: Use External Tables for governed read access and AI reads on the stage. Use COPY FILES to an internal stage only if `TO_FILE` fails in your account or you need a derived copy.
 
 ### Decision Flowchart
 
 ```
 Q: Does the data need to stay on FSx for ONTAP?
-├── YES → External Table
-│         Q: Do you need Vision AI on images?
-│         ├── YES → COPY FILES to internal stage for Vision AI only
+├── YES → External Table on a stage with AWS_ACCESS_POINT_ARN
+│         Q: Do you need AI on images or PDFs?
+│         ├── YES → AI_COMPLETE / AI_PARSE_DOCUMENT with TO_FILE on that stage
+│         │         (ran 2027-01-02; COPY FILES to an internal stage only if TO_FILE fails in your account)
 │         └── NO → External Table is sufficient (text AI works directly)
 │
 └── NO → COPY INTO internal table
           Q: Do you need real-time freshness?
           ├── YES → Snowpipe (if S3 bucket) or scheduled COPY INTO (if FSx for ONTAP S3 AP)
           └── NO → Batch COPY INTO on schedule
+          Q: Do you need automatic enrichment?
+          └── YES → Dynamic Table on the internal table (it cannot select from an External Table)
+          Q: Do other engines need to read the data?
+          └── YES → Managed Iceberg Table on a standard S3 external volume
+                    (Athena read it through Glue; Databricks did not read it as a table on the three paths tried)
+          Q: Do you share data with partners or suppliers?
+          └── YES → Snowflake Data Sharing
 ```
 
 ### Cost Comparison
@@ -319,7 +359,7 @@ Q: Does the data need to stay on FSx for ONTAP?
 - **Cost**: Storage efficiency (avoid duplication)
 - **Operational Simplicity**: Setup and maintenance effort
 
-> **Scoring methodology**: Each dimension rated by the author based on validated evidence in this repository. This is not an official AWS or Snowflake assessment. Scores reflect observed capabilities in one test environment (Snowflake Standard, ap-northeast-1).
+> **Scoring methodology**: Each dimension is rated by the author from results in this repository. This is not an official AWS or Snowflake assessment. The scores come from one test environment and have not been re-scored since the 2027-01-02 re-test (Snowflake Enterprise, ap-northeast-1).
 
 > **How to use this score**: Use Overall score as a starting point for pattern selection. Scores ≥ 4.0 indicate strong fit for governed production workloads. Scores 3.5–3.9 indicate viable paths with trade-offs. Scores < 3.0 indicate PoC-only paths.
 
@@ -379,7 +419,7 @@ SELECT GET_PRESIGNED_URL(@fsxn_stage, 'images/photo001.jpg', 3600);
 | **Storage Efficiency** | Up to 65% savings via deduplication + compression + compaction on file data | [Storage efficiency](https://docs.aws.amazon.com/fsx/latest/ONTAPGuide/storage-efficiency.html) |
 | **SnapMirror** | Cross-region data availability for Snowflake replication and DR | [SnapMirror docs](https://docs.aws.amazon.com/fsx/latest/ONTAPGuide/scheduled-replication.html) |
 | **Multi-protocol** | NFS (ingest) + SMB (Windows users) + S3 AP (Snowflake) — same data, no copy | [Multi-protocol](https://docs.aws.amazon.com/fsx/latest/ONTAPGuide/supported-fsx-clients.html) |
-| **FPolicy** | Event-driven Snowpipe ingestion via Lambda (<30s latency) | [FPolicy docs](https://docs.netapp.com/us-en/ontap/nas-audit/fpolicy-config-types-concept.html) |
+| **FPolicy** | File-change events for NFS and SMB writes (a 0.3 s notification was measured in the AWS-side check). Writes made through an S3 access point raised no FPolicy event in the same session | [FPolicy docs](https://docs.netapp.com/us-en/ontap/nas-audit/fpolicy-config-types-concept.html) |
 
 ## Governance & AI/ML Guides
 
@@ -422,7 +462,7 @@ Since FSx for ONTAP S3 AP does not support S3 Event Notifications, standard Snow
 
 | Method | Description | Latency | Complexity | Reference |
 |---|---|---|---|---|
-| **FPolicy → Lambda → SNS → Snowpipe** | FPolicy detects file changes → Lambda sends SNS notification → Snowpipe REST API triggers load | Seconds (<30s) | Medium | [FPolicy docs](https://docs.netapp.com/us-en/ontap/nas-audit/fpolicy-config-types-concept.html) |
+| **FPolicy → Lambda → SNS → Snowpipe** | FPolicy detects NFS and SMB file changes → Lambda sends an SNS notification → Snowpipe REST API triggers load. Design only: the AWS-side part was checked, the Snowflake side was not run end to end, and files written through an access point never trigger it | Not measured end to end | Medium | [FPolicy docs](https://docs.netapp.com/us-en/ontap/nas-audit/fpolicy-config-types-concept.html) |
 | **Snowflake Task + COPY INTO** | Scheduled Task runs COPY INTO from stage at intervals | Minutes (configurable) | Low | [Tasks docs](https://docs.snowflake.com/en/user-guide/tasks-intro) |
 | **Snowflake Task + ALTER STAGE REFRESH** | Scheduled Task refreshes Directory Table metadata | Minutes | Low | [Tasks docs](https://docs.snowflake.com/en/user-guide/tasks-intro) |
 | **External function + Lambda** | Snowflake calls Lambda to check for new files | On-demand | Medium | [External functions](https://docs.snowflake.com/en/sql-reference/external-functions) |
@@ -431,16 +471,11 @@ Since FSx for ONTAP S3 AP does not support S3 Event Notifications, standard Snow
 
 > **FPolicy throughput note**: FPolicy introduces minimal latency on the NFS/SMB I/O path (typically <1ms per operation for passthrough mode). However, under high-frequency file write workloads (thousands of files/second), validate throughput impact on the FSx for ONTAP file system before production deployment.
 
-**Recommended production pattern:**
-```
-FSx for ONTAP ──FPolicy──▶ Lambda ──▶ SNS ──▶ Snowpipe REST API ──▶ COPY INTO target table
-     │                                              │
-     └── NFS/SMB users access same data             └── Snowflake governance on loaded data
-```
+**Pattern to start with:** the Task-based pattern below. It was run on 2027-01-02 (a new file became visible after 59 seconds with a 1-minute schedule). The FPolicy pattern applies only when NFS or SMB clients write the files.
 
-**Simple alternative (no FPolicy):**
+**Task-based pattern (no FPolicy):**
 ```
-Snowflake Task (every 5 min) ──▶ COPY INTO from @fsxn_stage
+Snowflake Task (for example every minute) ──▶ COPY INTO from @fsxn_stage
                                       │
                                       └── Tracks loaded files automatically (COPY history)
 ```
@@ -481,8 +516,9 @@ cp params.example.json params.json  # Edit: set S3AccessPointArn
 The following limitations are observed when using FSx for ONTAP S3 AP as a Snowflake External Stage:
 
 1. **FSx for ONTAP S3 AP listing latency**: measured at 1.3-1.4x native S3 for up to 5,000 objects (2026-08-05) and 0.7x at 10,000 and 20,000 objects (2026-09-14), so listing is not a practical constraint at that scale. Behaviour above 20,000 objects per directory is unmeasured — consolidate files and partition the key space for large datasets. The earlier "tens of seconds to minutes" and "30-80x" claims did not reproduce ([evidence](../../verification-pack/s3ap-list-latency/evidence/2026-08-05/benchmark-result.yaml))
-2. **Pre-signed URL**: AWS's API support table lists `Presign` as Supported (read 2027-01-01; earlier versions said "Not supported"), and Snowflake's `GET_PRESIGNED_URL()` generates working download URLs. The URL works until it expires with the signer's permissions, so control who can sign and the URL lifetime
+2. **Pre-signed URL**: AWS's API support table lists `Presign` as Supported (read 2027-01-01 and 2027-01-02; earlier versions said "Not supported"). `GET_PRESIGNED_URL()` generated working URLs. The URL works until it expires with the signer's permissions, so control who can sign and the URL lifetime. A presigned URL bypasses Snowflake query governance
 3. **S3 Event Notifications not supported (FSx for ONTAP S3 AP limitation)**: FSx for ONTAP S3 AP does not support S3 Event Notifications, so Snowpipe auto-ingest trigger is not possible (use FPolicy + Lambda as alternative)
 4. **Max upload size**: 50 GiB (Multipart Upload supported)
 5. **AUTO_REFRESH unavailable**: Depends on S3 Event Notifications which are not supported. Use manual `ALTER STAGE REFRESH` or schedule via Snowflake Task
-6. **TO_FILE / FILE data type (Snowflake limitation)**: `TO_FILE()` returns "Remote file not found" on FSx for ONTAP S3 AP external stages — Vision AI cannot be used directly. Workaround: `COPY FILES` to unencrypted internal stage (SNOWFLAKE_SSE), then use `TO_FILE(BUILD_SCOPED_FILE_URL(@internal_stage, path))`
+6. **TO_FILE / FILE data type**: in 2026-05 the legacy functions returned "Remote file not found" on this stage. On 2027-01-02 `AI_COMPLETE` and `AI_PARSE_DOCUMENT` read a stage that carries `AWS_ACCESS_POINT_ARN` directly, and returned the same error on a stage without it. See the note in the operations section
+7. **External volume on the access point**: `SYSTEM$VERIFY_EXTERNAL_VOLUME` fails with `GS read after write validation failed: MD5 mismatch` and leaves a 21-byte test object. AWS documents that the ETag is not an MD5 digest, and that conditional writes are not supported. That the ETag is the cause is not confirmed ([log](../../verification-pack/snowflake/evidence/2027-01-02/e-iceberg-log.md))
