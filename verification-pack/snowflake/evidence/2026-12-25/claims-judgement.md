@@ -28,7 +28,7 @@
 | 20 | Snowpipe の自動取り込みは使えない | 公式仕様（通知の非対応）と実機 | A-7 | 変更なし |
 | 21 | 「FPolicy → Lambda → SNS → Snowpipe（30 秒未満）」を推奨本番パターンとして掲載 | 矛盾。同じ README が「AWS 側だけ検証、成果物に 6 件の欠陥」と書く | `snowpipe-verification-results.md` | 「構想。AWS 側の部分だけ検証」と書き、推奨の表現を外す |
 | 22 | External Table は「リアルタイム（現在のファイル状態を読む）」 | 推定。ファイル一覧は REFRESH まで更新されない | A-3（S3 互換の External Table は手動の REFRESH）。同じ README が AUTO_REFRESH 不可と書く | 「追加・削除したファイルは REFRESH 後に反映」へ。段階 2 で確認 |
-| 23 | 「External Table ならデータは FSx から出ない（コンプライアンス）」 | 推定 | クエリ時に転送される | 「保管場所」と「処理時の転送」を分けて書く | <!-- allow:naming: quotes the wording of the README before the fix -->
+| 23 | 「External Table ならデータは FSx から出ない（コンプライアンス）」 | 推定 | クエリ時に転送される | 「保管場所」と「処理時の転送」を分けて書く <!-- allow:naming: quotes the wording of the README before the fix --> |
 | 24 | 「Databricks Unity Catalog はセッションポリシーの制限で S3 Access Points 上にテーブルを作れない。Snowflake が検証済みパス」 | 実機で観測（2026-05、Databricks 側）。日付つきの過去値で、Databricks 側の最新化は別途予定 | 05-23 記録（比較の節） | 削除せず、「2026-05 時点の観測。Databricks 側は再検証予定」と日付と出典リンクを付ける。「Snowflake が検証済みパス」は「動作確認済み」に直す |
 | 25 | 「8/10 の Cortex AI 機能が動く」 | 要確認（機能一覧の条件が README にない） | `ai-demo-guide.md` に行列あり。段階 2 で再実行 | 対象機能一覧、日付、ウェアハウスサイズを併記 |
 | 26 | 「Storage Efficiency: 最大 65%」 | 範囲外（AWS 公式の記載の確認が別途必要） | — | 今回は触らず、未実施として記録 |

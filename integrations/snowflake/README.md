@@ -135,7 +135,7 @@ AWS added server-side copy between S3 general purpose buckets and S3 Access Poin
 
 Why it matters for a data lake that uses Snowflake:
 
-- **Feeding the documented path without a relay.** Snowflake documents standard Amazon S3 as an external stage and external volume target. Copying selected files from the volume to a bucket needs no EC2 or Lambda relay and no DataSync task, and the copy happens inside AWS.
+- **Feeding the documented path without a relay.** Snowflake documents standard Amazon S3 as an external stage and external volume target. According to AWS, copying selected files from the volume to a bucket needs no EC2 or Lambda relay and no DataSync task, and the copy happens inside AWS.
 - **Getting features the access point lacks.** The access point has no S3 event notifications, Object Lock or lifecycle rules. A copy into a standard bucket makes those available, and bucket notifications are what Snowpipe auto-ingest needs. This was not run end to end.
 - **Returning results to NAS users.** Snowflake can write to a standard bucket (unload to the access point is not usable, see above). A server-side copy from the bucket to the access point then places the files on the volume for NFS and SMB users. The Snowflake unload to a standard bucket was not run.
 - **Not a replication or sync feature.** Only content is copied: owner and modification time are not kept, and there is no schedule or change detection.
