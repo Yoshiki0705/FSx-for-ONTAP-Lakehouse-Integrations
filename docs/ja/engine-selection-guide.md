@@ -120,10 +120,10 @@ FSx for ONTAP (ソース) → S3 AP / DataSync → S3 → Snowflake Managed Iceb
                                                           ↓
                                                 同一 Iceberg on S3
                                                           ↓
-                                    Databricks UC / Athena / EMR (Iceberg 読み取り)
+                                    Athena (Glue のテーブル経由で読み取り)
 ```
 
-ベンダーロックインなし。データオーナーシップは保持。各プラットフォームが独自のガバナンスレイヤーを適用。
+2027-01-02 に、小さなテーブルで測定しました。Snowflake が Managed Iceberg テーブルを標準 S3 のバケットに書き、Athena が Glue のテーブル経由で同じ行を読みました。Databricks の Unity Catalog は、Parquet のデータファイルは読めましたが、試した 3 経路では Iceberg テーブルとして読めず、原因は確認できていません。EMR は試していません。このため、図には、確認できたエンジンだけを描いています。データの所有権はバケットの所有者に残り、各プラットフォームが独自のガバナンスレイヤーを適用します。
 
 ---
 

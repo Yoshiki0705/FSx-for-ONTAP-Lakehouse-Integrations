@@ -77,7 +77,7 @@ Key finding (Part 7): all three transactional table formats (Delta, Iceberg, Hud
 |---|---|
 | Read | Pre-existing Iceberg tables (metadata in Glue Catalog, data files on FSx for ONTAP S3 Access Points) are theoretically readable via GetObject. Not fully validated |
 | Write | Not supported. S3FileIO cannot handle the AP alias for metadata write/verify (NullPointerException during commit). Conditional writes not supported |
-| Working alternative | EMR Spark writes Iceberg to standard S3 → register in Glue Catalog → query from Athena/Redshift/Snowflake/Databricks. FSx for ONTAP S3 Access Points is the read-only source data |
+| Working alternative | Write the Iceberg table to standard S3 and register it in the Glue Data Catalog. Measured: Athena with the Glue Data Catalog writes and reads an Iceberg table whose data is on an access point (2026-08-06), and Athena read a Snowflake Managed Iceberg table on standard S3 through a Glue table (2027-01-02, small table). Not confirmed: EMR Spark writing Iceberg to standard S3, and Redshift reading it. Databricks read the data file but did not read it as an Iceberg table on the three paths tried (2027-01-02). FSx for ONTAP S3 Access Points is the read-only source data |
 | Snowflake path | FSx for ONTAP S3 Access Points → External Stage → COPY INTO → Snowflake Managed Iceberg Table (open format on user-owned S3, confirmed May 2026) |
 | Catalog options | Glue Catalog (AWS-native), Snowflake Managed Iceberg (Snowflake-native), Databricks UC Iceberg REST Catalog (Databricks-native) |
 
@@ -117,7 +117,7 @@ Key finding (Part 7): all three transactional table formats (Delta, Iceberg, Hud
 | NetApp Partnership | Dremio and NetApp announced a joint Hybrid Iceberg Lakehouse solution at NetApp INSIGHT 2024 (Sep 2024). Full deployment guide available at [docs.netapp.com](https://docs.netapp.com/us-en/netapp-solutions/data-analytics/dremio-lakehouse-introduction.html) covering ONTAP S3, NAS, and StorageGRID sources |
 | FSx for ONTAP integration | NetApp blog (Jan 2025) documents Dremio Cloud + FSx for ONTAP S3 Access Points as a joint solution for AI-ready analytics on NAS data ([netapp.com](https://www.netapp.com/blog/ai-insights-ontap-s3-access-points-dremio/)) |
 | Key capabilities | Iceberg-native query engine, reflections (materialized acceleration), semantic layer, data-as-code (Nessie Git-like versioning) |
-| Iceberg interoperability | Dremio writes Iceberg tables that are readable by Snowflake (External Iceberg Table), Databricks (UC Iceberg), Athena (Glue Catalog), EMR, Trino |
+| Iceberg interoperability | Not verified in this repository. No Iceberg table written by Dremio was read from Snowflake, Databricks, Athena, EMR or Trino here |
 | Why not yet validated in this repo | Requires Dremio Cloud or a self-managed Dremio instance. The NetApp/Dremio joint solution documentation provides the reference architecture. This repo may add independent validation in a future phase |
 
 ---
@@ -241,7 +241,7 @@ engine sections above.
 | Zero-copy RAG | Bedrock KB reads directly from FSx for ONTAP S3 Access Points. No COPY INTO, no staging, no data movement for RAG |
 | Serverless-first | Athena, Glue, EMR Serverless and Lambda have no idle cost. Trade-off: per-query pricing makes sustained heavy usage harder to predict than a reserved cluster |
 | Write-back verified | EMR, Athena CTAS and DuckDB write flat Parquet back to an FSx for ONTAP S3 Access Points. On the Snowflake and Databricks paths the write goes through a standard S3 stage instead (see their sections for the mechanism) |
-| Iceberg on S3 | EMR Spark creates Iceberg tables on standard S3 → registered in Glue Catalog → queryable by Athena/Redshift/Snowflake/Databricks |
+| Iceberg on S3 | Measured: Athena with the Glue Data Catalog writes and reads Iceberg tables whose data is on an access point (2026-08-06), and Athena read a Snowflake Managed Iceberg table on standard S3 through a Glue table (2027-01-02). Not confirmed: EMR Spark writing Iceberg to standard S3, and Redshift or Databricks reading it as a table |
 
 ### Google BigQuery Omni
 
