@@ -167,7 +167,7 @@ FSx for ONTAP
   ├─── ONTAP S3 ──────────── UC External Location ──── — 文書になし・未検証
   │
   ├─── NFS ───────────────┬── Databricks NFS mount ─── ❌ seccomp ブロック
-  │                       ├── DataSync → S3 → UC ───── ✅ 検証済み（推奨）
+  │                       ├── DataSync → S3 → UC ───── ✅ 2026-05 に測定。汎用バケットの UC 読み取りは 2027-01-02 に再測定（推奨）
   │                       └── EMR / Glue 経由 ───────── ✅ 動作
   │
   ├─── SMB ───────────────── Databricks SMB mount ──── ❌ 非サポート
@@ -191,7 +191,7 @@ FSx for ONTAP
 | **動画 (MP4)** | ✅（Volume 登録） | — | ⚠️（大容量注意） | — | ✅（ガバナンスなし） |
 | **音声 (WAV/MP3)** | ✅（Volume 登録） | — | ✅（BinaryFile） | — | ✅（ガバナンスなし） |
 
-**凡例**: ✅ = 動作確認済みまたは公式サポート / ⚠️ = 制約あり / — = 非該当
+**凡例**: ✅ = 本リポジトリで測定済み（日付つき）または公式サポート / ⚠️ = 制約あり / — = 非該当
 
 ---
 
@@ -307,7 +307,7 @@ DataSync が FSx for ONTAP NFS の全ファイルを標準 S3 バケットにコ
 
 ### パス 1: DataSync → S3 → UC（推奨・本番向け）
 
-**唯一の検証済み本番パス。FSx for ONTAP NFS → S3 定期同期 → UC External/Managed テーブル。**
+**本ガイドが扱う本番パス。FSx for ONTAP NFS → S3 定期同期 → UC External/Managed テーブル。**
 
 ```
 FSx for ONTAP (NFS)
@@ -572,7 +572,7 @@ SELECT * FROM uc_delta.catalog.schema.sensor_data LIMIT 10;
 | S3 AP → UC External Location | ⚠️ **登録は成功・読み取りは拒否** | 2026-08-12 | 自環境で実測（ネイティブ S3 のコントロール付き） |
 | ONTAP S3 → UC External Location | — **UC のストレージとして文書化されておらず、対照を置いた登録テストもしていない** | 2026-12-31 | Databricks ドキュメント |
 | NFS mount from Databricks | ❌ **ブロック** | 2026-05 | seccomp 制限 |
-| DataSync → S3 → UC | ✅ **検証済み** | 2026-05 | datasync-to-s3-guide.md |
+| DataSync → S3 → UC | ✅ 測定済み（DataSync のコピーは 2026-05、バケットの Unity Catalog 読み取りは 2027-01-02） | 2026-05, 2027-01-02 | datasync-to-s3-guide.md |
 | Kafka → Structured Streaming → UC | ✅ **設計検証済み** | 2026-06 | [kafka-clickhouse-unity-catalog-connectivity.md](./kafka-clickhouse-unity-catalog-connectivity.md) |
 | Glue/EMR → S3 → UC | ✅ **公式チュートリアル** | — | AWS 公式ドキュメント |
 | Foreign Iceberg (Glue REST) | ❌ **ブロック確認** | 2026-06-21 | `iceberg_rest` type 非対応 + S3 Tables バケット EL 登録不可 |

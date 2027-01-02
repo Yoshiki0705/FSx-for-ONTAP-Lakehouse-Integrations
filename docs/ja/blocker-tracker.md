@@ -32,14 +32,14 @@
 
 | 属性 | 値 |
 |------|---|
-| **影響サービス** | Databricks Unity Catalog |
+| **影響サービス** | Databricks Unity Catalog。2027-01-02 の再測定で、汎用 S3 バケットの Access Point も同じように拒否されたため、FSx for ONTAP に固有ではない |
 | **影響機能** | S3 AP 上の External Location / External Table / External Volume に対する**読み取り** / **`FILE EXTERNAL` 列（FILE 型、β）**。登録そのものは影響を受け**ない** — [影響範囲の訂正](#影響範囲の訂正-2026-08-12-登録の成立と読み取りの不成立)を参照 |
 | **根本原因** | Unity Catalog が資格情報を払い出す際に付与する down-scoped セッションポリシーが**バケット形式 ARN**（`arn:aws:s3:::<alias>`）で書かれている一方、AWS はアクセスポイント経由のリクエストを**アクセスポイント ARN** に対して認可評価する。両者は一致せず、セッションポリシーはロールポリシーと積集合を取るため、ロール本体が許可していてもセッション内で拒否される |
-| **確認日** | 2026-05-26 に Databricks へ照会。2026-08-12（本リポジトリ）ネイティブ S3 のコントロール付きで機構を直接実証 |
+| **確認日** | 2026-08-12 と 2027-01-02（本リポジトリ）。どちらも汎用バケットを対照に置いた。セッションポリシーの中身は 2027-01-02 に CloudTrail から読んだ。2026-05-26 に Databricks へ照会したが、その返信は根拠に使っていない |
 | **ステータス** | ❌ 未解決 — **かつ 2026-08-12 まで影響範囲の記述が誤っていた**: 登録は成功し、読み取りが失敗する |
-| **解除条件** | ロケーション URL がアクセスポイントのエイリアスである場合に、Unity Catalog が down-scoped セッションポリシーへアクセスポイント ARN 形式（`arn:aws:s3:<region>:<account>:accesspoint/<name>` および `.../object/*`）を出力すること |
+| **解除条件** | Unity Catalog が発行するセッションポリシーが、Access Point 経由の要求で AWS が評価する ARN を許可すること。2027-01-02 に手でセッションポリシーを付けた試験では、FSx for ONTAP の Access Point は Access Point の ARN（`arn:aws:s3:<region>:<account>:accesspoint/<name>` と `.../object/*`）で、汎用バケットの Access Point は Access Point の ARN と元のバケットの ARN の両方で読めた。Unity Catalog がそれをどう生成するかは観測していない |
 | **影響度** | **Critical** — UC ガバナンス（lineage, tags, masks, row filters）を FSx for ONTAP データに直接適用できない |
-| **利用者側の回避策** | **なし。** セッションポリシーは Unity Catalog が生成するため、こちら側の IAM ポリシーやネットワーク変更では広げられない |
+| **利用者側の回避策** | **Access Point をその場で、Unity Catalog のガバナンスの下で読む回避策は見つかっていない。** セッションポリシーは Unity Catalog が生成し、AWS はセッションポリシーとロールのポリシーの両方が許す操作だけを通すため、IAM や Access Point のポリシーを広げても効果がない（広げた再実行はしていない。AWS のポリシー評価の規則から導いた）。汎用バケットへコピーすれば、コピーに Unity Catalog のガバナンスを適用できる（下の回避策）。Instance Profile + boto3 は、Unity Catalog のガバナンスの外でその場を読む |
 | **報告経路** | サポートケースではなく本ドキュメントに記録している。当アカウントには Help Center のアクセス権がない（2026-08-12 に確認。2026-05 のケースも同じ理由でクローズ）。発見がサポート経路に依存しないよう、再現可能な形で書いている |
 
 **回避策（推奨パス）**:
@@ -82,6 +82,22 @@ because no session policy allows the s3:ListBucket action
 エビデンス: [evidence-record-tokyo.yaml](../../verification-pack/databricks/file-type/evidence/2026-08-12/evidence-record-tokyo.yaml)。
 再現手順: [検証ランブック](./databricks-verification-runbook.md)（IAM ロールをデプロイし、ネイティブ S3 のコントロール付きで比較を実行する）。
 `_object_metadata` 経路を含む完全な分析: [databricks-file-type-evaluation](./databricks-file-type-evaluation.md)。
+
+#### 2027-01-02 の再測定（新しい Databricks アカウント）
+
+| 項目 | 結果 |
+|---|---|
+| 条件 | AWS 上の Databricks Trial。ワークスペースとメタストアは us-west-2。Serverless SQL Warehouse（Small）。FSx for ONTAP の S3 Access Point（Internet オリジン、UNIX ユーザー）と標準 S3 バケットは ap-northeast-1 |
+| Access Point の別名に対するストレージ資格情報、External Location、External Volume | 3 つとも作成できた。IAM ロールは Access Point の ARN を許可し、Access Point のポリシーはそのロールを許可した |
+| ボリューム経由の読み取り（`LIST`、`read_files`、`list_files`、`to_file`） | 4 つとも認可エラーで失敗し、`LIST` と `read_files` は HTTP 403 を返した |
+| UC が発行した一時資格情報を AWS CLI で使用 | Access Point の ARN に対する `s3:ListBucket` と `s3:GetObject` が失敗し、「どのセッションポリシーも許可していない」と示される。標準 S3 バケットに対する同じ手順は成功 |
+| 対照: 汎用バケットの Access Point（ap-northeast-1 と us-west-2） | `read_files` と `list_files` が同じように失敗。AWS のエラーは元のバケットの ARN を示す。各バケットそのものに作った External Location は読める |
+| Unity Catalog が発行したセッションポリシー | CloudTrail の `AssumeRole` の記録（us-west-2）で、リソースが `arn:aws:s3:::<別名>` と `arn:aws:s3:::<別名>/<接頭辞>/*` の文になっている |
+| 同じ形のポリシーを手で付けた場合（`sts:AssumeRole --policy`、同じ権限のロール） | FSx for ONTAP の Access Point: 別名をバケット名とした ARN は拒否、Access Point の ARN は読める。汎用バケットの Access Point: Access Point の ARN と元のバケットの ARN の両方を書いたときだけ読める |
+| Access Point を指定するフィールド | External Location の画面、Databricks CLI v1.34.0 のオプション、全文を読んだ公式文書のいずれにもない |
+| 未実施 | Instance Profile + boto3（この Trial にクラシックコンピュートがない）、Databricks へのサポートケース（このアカウントからは起票していない） |
+
+セッションポリシーの形は、推定ではなくなりました。CloudTrail に記録されています。Unity Catalog がどのようにその形を選ぶかは、観測していません。証跡: [b-c-d-log.md](../../verification-pack/databricks/evidence/2027-01-02/b-c-d-log.md)。
 
 ---
 
@@ -173,7 +189,7 @@ Athena での 2 件の同時コミットは行数が正しく、ロストアッ�
 | **影響度** | **Medium** — DataSync で代替可能だが、ONTAP ネイティブの効率的なレプリケーションが使えない |
 
 **回避策**:
-- **AWS DataSync** — FSx for ONTAP NFS → S3 の唯一の検証済みマネージド同期メカニズム。[詳細](./datasync-to-s3-guide.md)
+- **AWS DataSync** — 本リポジトリが扱う、FSx for ONTAP NFS → S3 のマネージド同期メカニズム。AWS は、同一リージョン内の S3 Access Point と S3 バケットの間のサーバーサイドコピーも文書化している（2027-01-02 に確認）。[詳細](./datasync-to-s3-guide.md)
 
 **エビデンス**: [verification-pack/snapmirror-s3/evidence/2026-05-26/evidence-record.yaml](../../verification-pack/snapmirror-s3/evidence/2026-05-26/evidence-record.yaml)
 

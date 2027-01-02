@@ -4,6 +4,7 @@
 
 > **ステータス**: 評価初版（2026-08-12）。Databricks 側の記述は公式ドキュメント由来。FSx for ONTAP のオブジェクトメタデータ挙動は本環境で **Verified**。Databricks ランタイムの挙動は**本環境で未検証** — [検証ステータス](#検証ステータス)を参照。
 > **Evidence tier**: 各主張に明記（**Public** = 公開情報で検証可能 / **Verified** = 本環境で実測 / **Project-context** = 内部前提 / **Hypothesis** = 仮説）。
+> **2027-01-02 の追記**: このページは 2026-08-12 の記録で、本文は書き換えていません。その後に 2 点が変わりました。バケット形式だと書いた session policy の形は、CloudTrail の `AssumeRole` の記録で直接確認できました。汎用バケットの access point も同じように拒否されたため、FSx for ONTAP に固有ではありません。汎用バケット上の `FILE EXTERNAL` は再測定し、動作しました。[BLK-001](./blocker-tracker.md) と [2027-01-02 の検証記録](../../verification-pack/databricks/evidence/2027-01-02/b-c-d-log.md)を参照してください。
 > **検証環境**: AWS ap-northeast-1、FSx for ONTAP S3 Access Point（INTERNET origin、UNIX ユーザー）、boto3 1.43.36。
 > **フレーミング**: vendor-versus ではなく right-tool-for-the-job。本リポジトリが推奨する方式の制約も含めて、トレードオフを対称に記載。
 

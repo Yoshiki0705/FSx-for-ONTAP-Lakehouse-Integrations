@@ -4,7 +4,7 @@
 
 # AWS DataSync: FSx for ONTAP → S3 同期ガイド
 
-> **ステータス**: リファレンスアーキテクチャ — DataSync は FSx for ONTAP から標準 S3 バケットへの唯一の検証済み同期メカニズムです（SnapMirror S3 は [FSx for ONTAP で利用不可](../../verification-pack/snapmirror-s3/evidence/2026-05-26/evidence-record.yaml)）。
+> **ステータス**: リファレンスアーキテクチャ — 本ガイドは、FSx for ONTAP から標準 S3 バケットへの同期メカニズムとして DataSync を扱います（SnapMirror S3 は [FSx for ONTAP で利用不可](../../verification-pack/snapmirror-s3/evidence/2026-05-26/evidence-record.yaml)）。
 
 ## エグゼクティブサマリー
 
@@ -32,7 +32,7 @@
 - `/api/cloud/targets` REST API は未認可
 - AWS に機能要望提出済み
 
-> オンプレミス ONTAP では SnapMirror S3 が利用可能ですが、FSx for ONTAP には提供されていません。FSx for ONTAP 環境では DataSync が唯一のマネージド同期メカニズムです。
+> オンプレミス ONTAP では SnapMirror S3 が利用可能ですが、FSx for ONTAP には提供されていません。FSx for ONTAP 環境では、本ガイドが扱うマネージド同期メカニズムは DataSync です。AWS は、同一リージョン内の S3 Access Point と S3 バケットの間のサーバーサイドコピーも文書化しています（2027-01-02 に確認）。
 
 ### Q3: DataSync でリアルタイム同期は可能か？
 

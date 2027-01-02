@@ -33,12 +33,12 @@ docs/ja/unverified-inventory.md 4
 docs/ja/zero-copy-media-governance.md 2
 integrations/athena/deploy.sh 1
 integrations/athena/template.yaml 1
-integrations/databricks/README.md 19
+integrations/databricks/README.md 18
 integrations/databricks/customer-vpc-network.yaml 1
 integrations/databricks/deploy-customer-vpc.sh 2
 integrations/databricks/docs/en/ai-demo-guide.md 4
 integrations/databricks/docs/en/delta-sharing-volume-guide.md 3
-integrations/databricks/docs/ja/README.md 17
+integrations/databricks/docs/ja/README.md 16
 integrations/databricks/docs/ja/ai-demo-guide.md 4
 integrations/databricks/docs/ja/delta-sharing-volume-guide.md 2
 integrations/databricks/vpc-peering.yaml 4

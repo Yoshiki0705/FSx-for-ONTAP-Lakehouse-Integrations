@@ -4,6 +4,7 @@
 
 > **Status**: Initial evaluation (2026-08-12). Databricks-side claims are from official documentation; the FSx for ONTAP object-metadata behaviour is **Verified** in this environment. Databricks runtime behaviour is **not yet verified here** — see [Verification Status](#verification-status).
 > **Evidence tier** per claim: **Public** (verifiable from public sources) / **Verified** (measured in this environment) / **Project-context** (internal assumption) / **Hypothesis**.
+> **Update 2027-01-02**: this page is the 2026-08-12 record and is not rewritten. Two points moved since: the session-policy form it describes as bucket-style is now read directly from the CloudTrail `AssumeRole` record, and an access point on a general purpose bucket is denied the same way, so the block is not specific to FSx for ONTAP. `FILE EXTERNAL` over a general purpose bucket was re-measured and works. See [BLK-001](./blocker-tracker.md#blk-001-uc-credential-vending-does-not-authorise-s3-ap-reads) and the [2027-01-02 evidence](../../verification-pack/databricks/evidence/2027-01-02/b-c-d-log.md).
 > **Test environment**: AWS ap-northeast-1, FSx for ONTAP S3 Access Point (INTERNET origin, UNIX user), boto3 1.43.36.
 > **Framing**: right-tool-for-the-job, not vendor-versus. Trade-offs stated symmetrically, including for the approach this repository recommends.
 

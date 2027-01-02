@@ -4,11 +4,21 @@
 
 🌐 [English](../../README.md) | **日本語**
 
-> **検証ステータス: 実験的 — S3 Access Points では UC の登録は成功し、読み取りが拒否される（2026-08-12 実測）**
-> - Unity Catalog External Location は S3 Access Point のパスを読み取れません。登録は成功し、通らないのは読み取りです（Unity Catalog が払い出す down-scoped セッションポリシーがバケット形式 ARN のため。2026-08-12 実測）。`access_point` フィールドは現行ドキュメントに存在せず、削除されています。
-> - 観測された部分的成功（ルートレベルの一覧取得、明示的ファイル読み取り）は、それらの操作が拒否される経路を通らないために起きる（2026-08-12 実測）。文書化された、サポート対象の経路ではない。
-> - Instance Profile + boto3 は、制御されたドライバーノード PoC としてのみ成功しました。
-> - 本リポジトリは Databricks + FSx S3 Access Points の本番サポートを主張するものではありません。
+> **動作を観測したことと、公式にサポートされることは別の問いです。** 下の表に経路ごとの両方を示します。条件: AWS 上の Databricks Trial、ワークスペースと Unity Catalog のメタストアは us-west-2、Serverless SQL Warehouse（Small）、FSx for ONTAP の S3 Access Points と標準 S3 バケットは ap-northeast-1、測定日は 2027-01-02（以前の測定: 2026-08-12、同一リージョンのワークスペース）。
+>
+> | 経路 | 2027-01-02 の観測 | 公式の記載 |
+> |---|---|---|
+> | S3 Access Point の別名に対する Unity Catalog の External Location / Volume | 登録は成功。試した 4 つの読み取り（`LIST`、`read_files`、`list_files`、`to_file`）が認可エラーで失敗し、`LIST` と `read_files` は HTTP 403 を返した。汎用バケットの Access Point でも同じだったため、FSx for ONTAP に固有の挙動ではない。CloudTrail には、Unity Catalog が付けるセッションポリシーが、別名をバケット名とした ARN（`arn:aws:s3:::<別名>`）で書かれていると記録された | Databricks の External Location の文書（1 ページ）に Access Point の記載がない（2027-01-02 に全文を確認。他のページは読んでいない）。サポート対象とも対象外とも書かれていない |
+> | 汎用 S3 バケット（コピーして置いたもの）に対する同種の External Location / Volume | `ai_query`（画像）、`ai_parse_document`、`FILE EXTERNAL`、`ai_classify`、`ai_analyze_sentiment`、`ai_gen`、Genie、Vector Search の索引が動作（Genie は 1 つの質問に 3 回とも同じ SQL を返し、その合計は期待値と違った）（コンピュートは us-west-2、バケットは ap-northeast-1） | 標準 S3 は Databricks が文書化しているストレージ。各 AI 関数も Databricks が文書化 |
+> | S3 Access Point に対する Instance Profile + boto3 | 2027-01-02 は再実行していない（この Trial にクラシックコンピュートがない）。2026-08-12 の観測ではドライバーノードからのみ動作 | Unity Catalog のガバナンスの外。Databricks は Instance Profile を[従来型のデータアクセス方式](https://docs.databricks.com/en/admin/sql/data-access-configuration.html)と位置づけている |
+> | Snowflake が書いた Iceberg テーブル（汎用バケット） | Parquet のデータファイルは読める。テーブルとしての読み取りは、試した 3 経路（`CREATE TABLE ... USING ICEBERG LOCATION`、サーバーレスの `spark.read.format("iceberg")`、手作りの Glue テーブル定義 4 通りに対する Glue の外部カタログ）で失敗した（[検証記録](../../../../verification-pack/databricks/evidence/2027-01-02/b-c-d-log.md)） | Databricks は Glue フェデレーション経由の Iceberg の読み取りを文書化している（DBR 16.4 以降）。失敗の原因は Glue テーブルの登録のしかたにある可能性があり、解明していない |
+>
+> 詳細と実行したコマンド: [2027-01-02 の検証記録](../../../../verification-pack/databricks/evidence/2027-01-02/b-c-d-log.md)、[主張ごとの判定](../../../../verification-pack/databricks/evidence/2027-01-02/claims-judgement.md)。
+>
+> - `access_point` フィールドは、External Location の画面にも、Databricks CLI（v1.34.0）のオプションにも、公式文書にもありません（2027-01-02 に確認）。2026-05 にこのフィールドを付けて観測した結果（ルートの一覧、単一ファイルの読み取り）は、設定する手段がないため、再現できませんでした。
+> - 本リポジトリは、Databricks が FSx for ONTAP の S3 Access Points をサポートすると主張するものではありません。本番の Delta Lake テーブルには [Databricks が対応するクラウドストレージの構成](https://docs.databricks.com/aws/en/connect/storage/amazon-s3)を使ってください。
+>
+> **パートナー / Marketplace の範囲**: 本リポジトリは Databricks Marketplace の掲載物、認定済みの連携、本番向けのパートナーソリューションではありません。観測した挙動を記録し、再現できる証跡を集めるための実験的な検証パッケージです。
 
 ## 概要
 
@@ -52,15 +62,20 @@ s3://<s3ap-alias>/gold/      # ビジネスレディ集計
 | アプローチ | 結果 | 備考 |
 |----------|------|------|
 | S3 AP + Unity Catalog | ❌ | セッションポリシーが S3 AP ARN をサポートしない |
-| S3 AP + Unity Catalog（`access_point` フィールド） | ⚠️ GA ではない | `access_point` フィールドは現行ドキュメントに存在しない。部分的成功は拒否される経路を通っていないため（2026-08-12 実測） |
+| S3 AP + Unity Catalog（`access_point` フィールド） | ⚠ 文書化されていない | 2026-05 にだけ観測。このフィールドは公式文書、画面、CLI のいずれにもない（2027-01-02 に確認）ため、部分的な成功は再現できない。当時なぜ読めたのかは分かっていない |
 | S3 AP + boto3 (Managed VPC) | ❌ | IMDS ブロック |
 | NFS マウント (Managed VPC) | ❌ | Egress 制限 + seccomp |
 | NFS マウント (Customer VPC) | ❌ | seccomp フィルターが NFS マウントをブロック |
 | NFS RPC 直接 (Customer VPC) | ✅ | Python RPC で全操作成功 |
 | ONTAP REST API (Customer VPC) | ✅ | 認証・設定変更可能 |
-| Instance Profile + boto3 (Customer VPC, Dedicated) | ✅ | S3 AP 読み取り成功。UC ガバナンスをバイパス — PoC のみ |
+| Instance Profile + boto3 (Customer VPC, Dedicated) | ✅（2026-05、再実行なし） | 2026-05 にドライバーノードから S3 AP の読み取りに成功。2027-01-02 は再実行していない（Trial のワークスペースにクラシックコンピュートがない）。UC ガバナンスをバイパス — PoC のみ |
 
 ## 拒否の由来
+
+![Unity Catalog が発行する一時資格情報は、FSx for ONTAP の Access Point と汎用バケットの Access Point で拒否され、汎用バケットそのものでは成功する](../../../../docs/images/databricks-uc-session-policy.svg)
+
+図: Unity Catalog が発行する一時資格情報と読み取りの結果（2027-01-02）
+
 
 2026-08-12 に、ネイティブ S3 のコントロールを同一セッションで併走させて実証しました。ロール・
 ネットワークは同一で、資格情報は Unity Catalog 自身が払い出したもの
@@ -70,7 +85,7 @@ s3://<s3ap-alias>/gold/      # ビジネスレディ集計
    読み取りです。登録自体が非対応という以前の記述は誤りで、[BLK-001](../../../../docs/ja/blocker-tracker.md)
    で訂正しています。
 2. Unity Catalog が払い出す down-scoped セッションポリシーは**バケット形式 ARN**
-   （`arn:aws:s3:::<alias>`）で書かれている一方、AWS はアクセスポイント経由のリクエストを
+   （`arn:aws:s3:::<alias>`）で書かれている（2027-01-02 に CloudTrail の `AssumeRole` の記録で確認）一方、AWS はアクセスポイント経由のリクエストを
    **アクセスポイント ARN**（`arn:aws:s3:<region>:<account>:accesspoint/<name>`）に対して認可
    評価します。両者は一致せず、セッションポリシーはロールポリシーと積集合を取るため、ロール本体
    が許可していても拒否されます。
@@ -78,7 +93,11 @@ s3://<s3ap-alias>/gold/      # ビジネスレディ集計
    で、失敗からの推測ではなくセッションポリシーが機構であると言えます。
 4. `access_point` フィールドは現行の Unity Catalog ドキュメントに存在しません。かつて提供されて
    いたのか、なぜ削除されたのかは **`open`** です。
-5. 2026-05-26 に Databricks へ照会。機能ギャップとして起票済みで、公開された時期の情報はありません。
+5. 2026-05-26 に Databricks へ照会しました。2027-01-02 の再測定では、サポートケースを起票していません。
+
+![FSx for ONTAP のファイルを AWS DataSync か CopyObject で汎用 S3 バケットへコピーし、Databricks が Unity Catalog の外部ボリュームからバケットを読む](../../../../docs/images/databricks-standard-s3-staging.svg)
+
+図: 汎用バケットへコピーして Unity Catalog から使う経路（コピー自体は測っていない）
 
 **推奨される暫定パス**: FSx for ONTAP から標準 S3 バケットにデータを同期（DataSync）し、その S3 バケットを UC External Location として登録。
 
@@ -90,7 +109,7 @@ UC ガバナンスなしの読み取り専用分析には、AWS ネイティブ�
 
 Databricks のストレージと取り込みの概念を理解することが、FSx for ONTAP S3 AP 統合の評価に不可欠です。
 
-> **パートナー向けクイックリファレンス**: 利用者から「Databricks で NAS データを S3 Access Points 経由で読めますか？」と聞かれた場合 — 答えは「部分的に可能だが制限あり」。ファイルレベルの読み取りは UC ガバナンス下で動作するが、テーブル作成とディレクトリ一覧はブロックされている。NAS データに対するガバナンス付き分析には、現時点で Snowflake External Table または Athena を推奨。Databricks 固有のワークロードには、S3 へのステージング取り込み → UC マネージドテーブルを推奨（[推奨アーキテクチャパターン](#推奨アーキテクチャパターン現時点)参照）。利用者が既に Databricks を使用している場合、FPolicy → Lambda → S3 → Auto Loader パターンで取り込みデータに完全 UC ガバナンスを維持可能。
+> **パートナー向けクイックリファレンス**: 利用者から「Databricks で NAS データを S3 Access Points 経由で読めますか？」と聞かれた場合、2027-01-02 時点の答えは「Unity Catalog 経由では読めない」です。登録は成功し、読み取りが拒否されます（冒頭の表を参照）。NAS データに対するガバナンス付き分析には、標準 S3 へコピーし、そのバケットを Unity Catalog に登録する経路が、現時点で公式に対応する構成です（[推奨アーキテクチャ](#推奨アーキテクチャパターン現時点)）。S3 Access Points を直接読む他のエンジン（Athena、Snowflake）は、それぞれの条件を持つ別の選択肢です。ガバナンスとコンピュートが今どこにあるかで選んでください。
 
 > **パートナー向けクイックリファレンス(OpenSharing)**: 利用者から「Databricks で **OpenSharing** 経由で FSx for ONTAP のデータを読めますか?」と聞かれた場合の一次回答:
 > - **プロトコル層は検証済み**: OpenSharing OSS リファレンスサーバー → STS credential vending → S3 AP 読み取り(2026-07 再確認。credential のスコープは 2026-12-31 に実際のアクセスポイントで再確認)。再現可能な実装は [opensharing-server](https://github.com/Yoshiki0705/FSx-for-ONTAP-Lakehouse-Integrations/tree/main/integrations/opensharing-server)。
@@ -112,8 +131,8 @@ Storage Credential（IAM ロール ARN + External ID）
 | 概念 | 説明 | FSx for ONTAP S3 AP ステータス | リファレンス |
 |---|---|:---:|---|
 | **[Storage Credential](https://docs.databricks.com/aws/en/connect/unity-catalog/storage-credentials)** | Databricks がクラウドストレージにアクセスするために引き受ける IAM ロール。AssumeRole 時に Databricks がセッションポリシーを生成し、IAM ロール自体がより広い権限を持っていても、引き受けたセッションの操作を制限する。 | ✅ 作成済み | [ドキュメント](https://docs.databricks.com/aws/en/connect/unity-catalog/storage-credentials) |
-| **[External Location](https://docs.databricks.com/aws/en/connect/unity-catalog/cloud-storage/s3/s3-external-location-manual)** | S3 パスを Storage Credential にマッピング。アクセス境界を定義 | ⚠️ 作成済み（`access_point` フィールド付き — GA ではない; [拒否の由来](#拒否の由来)参照） | [ドキュメント](https://docs.databricks.com/aws/en/connect/unity-catalog/cloud-storage/s3/s3-external-location-manual) |
-| **[External Table](https://docs.databricks.com/aws/en/tables/external)** | External Location にデータが存在する UC ガバナンス付きテーブル | ❌ CREATE TABLE ブロック | [ドキュメント](https://docs.databricks.com/aws/en/tables/external) |
+| **[External Location](https://docs.databricks.com/aws/en/connect/unity-catalog/cloud-storage/s3/s3-external-location-manual)** | S3 パスを Storage Credential にマッピング。アクセス境界を定義 | ⚠ 作成はできるが読み取りは拒否（2027-01-02）。2026-05 に使った `access_point` フィールドは現在ない。[拒否の由来](#拒否の由来)を参照 | [ドキュメント](https://docs.databricks.com/aws/en/connect/unity-catalog/cloud-storage/s3/s3-external-location-manual) |
+| **[External Table](https://docs.databricks.com/aws/en/tables/external)** | External Location にデータが存在する UC ガバナンス付きテーブル | ❌ CREATE TABLE ブロック（2026-08-12 の観測。2027-01-02 は外部ボリュームとパスが重なり、別のエラーになったため未再現） | [ドキュメント](https://docs.databricks.com/aws/en/tables/external) |
 | **[External Volume](https://docs.databricks.com/aws/en/volumes/managed-vs-external)** | External Location の非構造化ファイルに対する UC ガバナンス付きボリューム | ❌ ブロック（同じセッションポリシー問題） | [ドキュメント](https://docs.databricks.com/aws/en/volumes/managed-vs-external) |
 | **[Managed Table](https://docs.databricks.com/aws/en/data-governance/unity-catalog/managed-versus-external)** | UC マネージドテーブル（データライフサイクルを Databricks が制御） | ✅ 動作（標準 S3 上） | [ドキュメント](https://docs.databricks.com/aws/en/data-governance/unity-catalog/managed-versus-external) |
 | **[Managed Volume](https://docs.databricks.com/aws/en/volumes/managed-vs-external)** | 非構造化ファイル用 UC マネージドボリューム（Databricks マネージドストレージ） | ✅ 動作（標準 S3 上） | [ドキュメント](https://docs.databricks.com/aws/en/volumes/managed-vs-external) |
@@ -207,7 +226,7 @@ FSx for ONTAP ──FPolicy──▶ Lambda ──▶ S3 バケット ──▶ 
 | Snowpipe | Auto Loader | 増分ファイル取り込み | ⚠️（S3 Events なし） | ❌ ブロック |
 | COPY INTO | COPY INTO / Auto Loader | バッチデータロード | ✅ | ❌ ブロック |
 | Internal Stage | Managed Volume | Snowflake/Databricks マネージドストレージ | ✅ | ✅ |
-| `AWS_ACCESS_POINT_ARN` | `access_point` フィールド | セッションポリシー用 S3 AP ARN | ✅（全て解決） | ⚠️（部分的解決） |
+| `AWS_ACCESS_POINT_ARN` | なし（2026-05 に見えた `access_point` フィールドは 2027-01-02 にはない） | セッションポリシー用 S3 AP ARN | ✅（全て解決） | ❌ 相当する設定なし |
 
 ## マネージドテーブル vs 外部テーブル — 設計ガイド
 
@@ -233,6 +252,9 @@ Unity Catalog におけるマネージドテーブルと外部テーブルの違
 | **本番適合性** | ❌ 現時点で不可 | ✅ 推奨 | ⚠️ PoC のみ |
 
 ### 現在の状態: 動作するものと動作しないもの
+
+> **日付つきの観測。** 下のツリーは 2026-05 に `access_point` フィールドを設定して測定した結果です。このフィールドは現在ありません（2027-01-02 に確認）。2027-01-02 には、Access Point の別名に対する External Location 経由の読み取りが、ルートの一覧を含めてすべて失敗しました。ツリーは現在の挙動ではなく、過去の記録として読んでください。
+
 
 ```
 FSx for ONTAP S3 AP
@@ -335,8 +357,8 @@ FSx for ONTAP ──S3 AP──▶ Athena（SQL 分析、コピー不要）
 > **上表は FSx for ONTAP S3 Access Point 上のステータス**（⚠️ = UC External Location がブロックされ、ガバナンス外の boto3 のみ）。**標準 S3 バケットにステージングした後**は、UC External Volume 経由で画像 Vision（`ai_query`）と PDF OCR（`ai_parse_document`）が UC ガバナンス下で成立することを実機検証済み — [標準 S3 PoC §3.1 / §3.2](../../../../docs/ja/databricks-standard-s3-unstructured-poc.md)（[English](../../../../docs/en/databricks-standard-s3-unstructured-poc.md)）。
 
 **現在の制約:**
-- Unity Catalog External Table 作成がブロック → ガバナンス付き非構造化データカタログ不可
-- `spark.read.binaryFile` は明示的ファイルパスで動作（`access_point` フィールド設定時）
+- Unity Catalog External Table の作成は 2026-08-12 にブロックされた（`UC_CLOUD_STORAGE_ACCESS_FAILURE`）。2027-01-02 は未再現 → ガバナンス付き非構造化データカタログ不可
+- `spark.read.binaryFile` は 2026-05 に `access_point` フィールドを設定して、明示的ファイルパスで動作した。現在はフィールドがないため再現できない
 - Instance Profile + boto3 は UC ガバナンスをバイパス（PoC のみ、本番非推奨）
 - Snowflake の Directory Table や GET_PRESIGNED_URL に相当する機能なし
 - Executor スケール処理は未検証

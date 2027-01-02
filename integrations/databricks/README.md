@@ -2,14 +2,19 @@
 
 🌐 **English** | [日本語](docs/ja/README.md)
 
-> **Validation Status: Experimental — On S3 Access Points, UC Registration Succeeds and Reads Are Denied (Measured 2026-08-12)**
-> - Unity Catalog External Locations do not currently read S3 Access Point paths: registration succeeds and the read is what fails, because the down-scoped session policy Unity Catalog issues carries a bucket-form ARN (measured here 2026-08-12). The `access_point` field is not in current documentation and has been removed from documentation.
-> - The partial success observed (root-level listing, explicit file read) occurs because those operations do not go through the denied path (measured here 2026-08-12). It is not a documented, supported path.
-> - Instance Profile + boto3 succeeded only as a controlled driver-node PoC.
-> - Kernel NFS mount from Databricks Dedicated cluster was blocked by a local runtime boundary in the tested environment.
-> - This repository does not claim production support for Databricks + FSx S3 Access Points.
+> **What was observed and what is officially supported are separate questions.** The table shows both, by path. Conditions: Databricks Trial on AWS, workspace and Unity Catalog metastore in us-west-2, Serverless SQL Warehouse (Small), FSx for ONTAP S3 Access Points and the standard S3 bucket in ap-northeast-1, measured 2027-01-02 (earlier measurement: 2026-08-12, same-region workspace).
 >
-> For production Delta Lake tables, use [Databricks-supported cloud storage patterns](https://docs.databricks.com/aws/en/connect/storage/amazon-s3). S3 Access Point ARNs are not a supported storage target for UC External Locations.
+> | Path | Observed 2027-01-02 | Officially documented |
+> |---|---|---|
+> | Unity Catalog External Location / Volume on an S3 Access Point alias | Registration succeeds. The four reads tried (`LIST`, `read_files`, `list_files`, `to_file`) fail with an authorization error; `LIST` and `read_files` report HTTP 403. The same happens with an access point on a general purpose bucket, so the behaviour is not specific to FSx for ONTAP. CloudTrail shows the session policy Unity Catalog attaches is written for the alias as a bucket ARN (`arn:aws:s3:::<alias>`) | No mention of access points in the Databricks External Location documentation page (read in full 2027-01-02; other Databricks pages not read). Not documented as supported or unsupported |
+> | An equivalent External Location / Volume on a general purpose S3 bucket (staged copy) | `ai_query` (image), `ai_parse_document`, `FILE EXTERNAL`, `ai_classify`, `ai_analyze_sentiment`, `ai_gen`, Genie and a Vector Search index run (Genie: one question asked three times gave the same SQL, whose total did not match the expected one) (compute in us-west-2, bucket in ap-northeast-1) | Standard S3 is Databricks' documented storage target. Each AI function is documented by Databricks |
+> | Instance Profile + boto3 on an S3 Access Point | Not re-run on 2027-01-02 (no classic compute in this Trial). 2026-08-12 observation: works from the driver node only | Outside Unity Catalog governance. Databricks classifies instance profiles as a [legacy data access pattern](https://docs.databricks.com/en/admin/sql/data-access-configuration.html) |
+> | Iceberg table written by Snowflake (general purpose bucket) | The Parquet data file is readable. Reading it as a table failed on the three paths tried: `CREATE TABLE ... USING ICEBERG LOCATION`, `spark.read.format("iceberg")` on serverless, and a Glue foreign catalog with four hand-made Glue table definitions ([evidence](../../verification-pack/databricks/evidence/2027-01-02/b-c-d-log.md)) | Databricks documents reading Iceberg tables through Glue federation (DBR 16.4+). The failure may come from how the Glue table was registered; not resolved |
+>
+> Details and every command: [evidence of 2027-01-02](../../verification-pack/databricks/evidence/2027-01-02/b-c-d-log.md), [claim-by-claim judgement](../../verification-pack/databricks/evidence/2027-01-02/claims-judgement.md).
+>
+> - The `access_point` field is in neither the External Location screen, the Databricks CLI (v1.34.0) options, nor the documentation (checked 2027-01-02). Observations made with that field in 2026-05 (root listing, single-file read) could not be repeated, because there is no way to set it now.
+> - This repository does not claim that Databricks supports FSx for ONTAP S3 Access Points. For production Delta Lake tables, use [Databricks-supported cloud storage patterns](https://docs.databricks.com/aws/en/connect/storage/amazon-s3).
 >
 > **Partner / Marketplace scope**: This repository is not a Databricks Marketplace listing, certified integration, or production-ready partner solution. It is an experimental validation package intended to document observed behavior and collect reproducible evidence.
 
@@ -59,7 +64,7 @@ s3://<s3ap-alias>/gold/      # Business-ready aggregates
 
 Understanding Databricks' storage and ingestion concepts is essential for evaluating FSx for ONTAP S3 AP integration.
 
-> **Partner Quick Reference**: If your customer asks "Can Databricks read our NAS data via S3 Access Points?" — the answer is "partially, with limitations." File-level read works under UC governance, but table creation and directory listing are blocked. For governed analytics on NAS data today, recommend Snowflake External Table or Athena. For Databricks-specific workloads, recommend staged ingestion to S3 → UC Managed Table (see [Recommended Architecture Pattern](#recommended-architecture-pattern-today)). If the customer already uses Databricks, the FPolicy → Lambda → S3 → Auto Loader pattern preserves full UC governance on ingested data.
+> **Partner Quick Reference**: If your customer asks "Can Databricks read our NAS data via S3 Access Points?" — the answer as of 2027-01-02 is "not through Unity Catalog". Registration works and reads are denied (see the table at the top). For governed analytics on NAS data today, the supported route is to copy the data to standard S3 and register that bucket in Unity Catalog (see [Recommended Architecture Pattern](#recommended-architecture-pattern-today)). Other engines that read the S3 Access Points directly (Athena, Snowflake) are separate options with their own conditions; choose by where your governance and compute already live.
 
 > **Partner Quick Reference (OpenSharing)**: If your customer asks "Can Databricks read our FSx for ONTAP data via **OpenSharing**?" — the first-line answer:
 > - **Protocol layer is verified**: OpenSharing OSS reference server → STS credential vending → S3 AP read (re-confirmed 2026-07; credential scope re-checked on a live access point 2026-12-31). Reproducible implementation: [opensharing-server](https://github.com/Yoshiki0705/FSx-for-ONTAP-Lakehouse-Integrations/tree/main/integrations/opensharing-server).
@@ -81,8 +86,8 @@ Storage Credential (IAM Role ARN + External ID)
 | Concept | Description | FSx for ONTAP S3 AP Status | Reference |
 |---|---|:---:|---|
 | **[Storage Credential](https://docs.databricks.com/aws/en/connect/unity-catalog/storage-credentials)** | IAM Role that Databricks assumes to access cloud storage. During AssumeRole, Databricks generates a session policy that restricts what the assumed session can do — even if the IAM role itself has broader permissions. | ✅ Created | [Docs](https://docs.databricks.com/aws/en/connect/unity-catalog/storage-credentials) |
-| **[External Location](https://docs.databricks.com/aws/en/connect/unity-catalog/cloud-storage/s3/s3-external-location-manual)** | Maps S3 path to a Storage Credential; defines access boundary | ⚠️ Created (with `access_point` field — not GA; see [Where the denial originates](#where-the-denial-originates)) | [Docs](https://docs.databricks.com/aws/en/connect/unity-catalog/cloud-storage/s3/s3-external-location-manual) |
-| **[External Table](https://docs.databricks.com/aws/en/tables/external)** | UC-governed table whose data resides in External Location | ❌ CREATE TABLE blocked | [Docs](https://docs.databricks.com/aws/en/tables/external) |
+| **[External Location](https://docs.databricks.com/aws/en/connect/unity-catalog/cloud-storage/s3/s3-external-location-manual)** | Maps S3 path to a Storage Credential; defines access boundary | ⚠ Created; reads denied (2027-01-02). The `access_point` field used in 2026-05 no longer exists; see [Where the denial originates](#where-the-denial-originates) | [Docs](https://docs.databricks.com/aws/en/connect/unity-catalog/cloud-storage/s3/s3-external-location-manual) |
+| **[External Table](https://docs.databricks.com/aws/en/tables/external)** | UC-governed table whose data resides in External Location | ❌ CREATE TABLE blocked (2026-08-12; not reproduced 2027-01-02, where the path overlapped an external volume and gave a different error) | [Docs](https://docs.databricks.com/aws/en/tables/external) |
 | **[External Volume](https://docs.databricks.com/aws/en/volumes/managed-vs-external)** | UC-governed volume for unstructured files in External Location | ❌ Blocked (same session policy issue) | [Docs](https://docs.databricks.com/aws/en/volumes/managed-vs-external) |
 | **[Managed Table](https://docs.databricks.com/aws/en/data-governance/unity-catalog/managed-versus-external)** | UC-managed table (data lifecycle controlled by Databricks) | ✅ Works (on standard S3) | [Docs](https://docs.databricks.com/aws/en/data-governance/unity-catalog/managed-versus-external) |
 | **[Managed Volume](https://docs.databricks.com/aws/en/volumes/managed-vs-external)** | UC-managed volume for unstructured files (Databricks-managed storage) | ✅ Works (on standard S3) | [Docs](https://docs.databricks.com/aws/en/volumes/managed-vs-external) |
@@ -176,7 +181,7 @@ FSx for ONTAP ──FPolicy──▶ Lambda ──▶ S3 Bucket ──▶ Auto L
 | Snowpipe | Auto Loader | Incremental file ingestion | ⚠️ (no S3 Events) | ❌ Blocked |
 | COPY INTO | COPY INTO / Auto Loader | Batch data load | ✅ | ❌ Blocked |
 | Internal Stage | Managed Volume | Snowflake/Databricks-managed storage | ✅ | ✅ |
-| `AWS_ACCESS_POINT_ARN` | `access_point` field | S3 AP ARN for session policy | ✅ (resolves all) | ⚠️ (partial resolution) |
+| `AWS_ACCESS_POINT_ARN` | None (the `access_point` field seen in 2026-05 is gone, 2027-01-02) | S3 AP ARN for session policy | ✅ (resolves all) | ❌ no equivalent setting |
 
 ## Data Format Support
 
@@ -215,6 +220,9 @@ Understanding the difference between managed and external tables in Unity Catalo
 | **Production suitability** | ❌ Not viable today | ✅ Recommended | ⚠️ PoC only |
 
 ### Current State: What Works and What Doesn't
+
+> **Dated observation.** The tree below was measured in 2026-05 with the `access_point` field set. That field no longer exists (checked 2027-01-02), and on 2027-01-02 every read through an External Location on an access point alias failed, including the root listing. Read the tree as history, not as current behaviour.
+
 
 ```
 FSx for ONTAP S3 AP
@@ -318,8 +326,8 @@ FSx for ONTAP ──S3 AP──▶ Athena (SQL analytics, no copy needed)
 > **The table above is the status on an FSx for ONTAP S3 Access Point** (⚠️ = UC External Location is blocked, only ungoverned boto3 works). **After staging to a standard S3 bucket**, image Vision (`ai_query`) and PDF OCR (`ai_parse_document`) are verified to work under UC governance via a UC External Volume — [standard-S3 PoC §3.1 / §3.2](../../docs/en/databricks-standard-s3-unstructured-poc.md) ([日本語](../../docs/ja/databricks-standard-s3-unstructured-poc.md)).
 
 **Current limitations:**
-- Unity Catalog External Table creation is blocked → no governed unstructured data catalog
-- `spark.read.binaryFile` works for explicit file paths (with `access_point` field set)
+- Unity Catalog External Table creation was blocked on 2026-08-12 (`UC_CLOUD_STORAGE_ACCESS_FAILURE`); not reproduced on 2027-01-02 → no governed unstructured data catalog
+- `spark.read.binaryFile` worked for explicit file paths in 2026-05 with the `access_point` field set; not repeatable now because the field no longer exists
 - Instance Profile + boto3 bypasses UC governance (PoC only, not production-recommended)
 - No equivalent to Snowflake's Directory Table or GET_PRESIGNED_URL
 - Executor-scale processing not yet validated
@@ -444,15 +452,20 @@ so retained for ONTAP REST API access and future re-verification.
 | Approach | Result | Notes |
 |----------|--------|-------|
 | S3 AP + Unity Catalog | ❌ | Session policy does not support S3 AP ARN |
-| S3 AP + Unity Catalog (`access_point` field) | ⚠️ Not documented | `access_point` field is not in current documentation (checked 2026-12-31); partial success is a side effect of not traversing the denied path (measured here 2026-08-12) |
+| S3 AP + Unity Catalog (`access_point` field) | ⚠ Not documented | Observed 2026-05 only. The field is not in the documentation, the UI or the CLI (checked 2027-01-02), so the partial success cannot be repeated. Why those reads succeeded then is not known |
 | S3 AP + boto3 (Managed VPC) | ❌ | IMDS blocked |
 | NFS mount (Managed VPC) | ❌ | Egress restriction + seccomp |
 | NFS mount (Customer VPC) | ❌ | seccomp filter blocks NFS mount |
 | NFS RPC direct (Customer VPC) | ✅ | All operations succeed via Python RPC |
 | ONTAP REST API (Customer VPC) | ✅ | Authentication and config changes possible |
-| Instance Profile + boto3 (Customer VPC, Dedicated) | ✅ | S3 AP read from driver-node succeeded. Bypasses UC governance — PoC only |
+| Instance Profile + boto3 (Customer VPC, Dedicated) | ✅ (2026-05, not re-run) | S3 AP read from driver-node succeeded in 2026-05. Not re-run on 2027-01-02 (no classic compute in the Trial workspace). Bypasses UC governance — PoC only |
 
 ## Where the denial originates
+
+![The temporary credential that Unity Catalog issues is denied on an FSx for ONTAP access point and on an access point of a general purpose bucket, and succeeds on the bucket itself](../../docs/images/databricks-uc-session-policy-en.svg)
+
+Figure: the temporary credential Unity Catalog issues, and what it could read (2027-01-02)
+
 
 Demonstrated here on 2026-08-12, with a native-S3 control in the same session — same role, same
 network, credentials issued by Unity Catalog itself
@@ -462,15 +475,20 @@ network, credentials issued by Unity Catalog itself
    fails. An earlier reading of this, that registration itself was unsupported, was wrong and is
    corrected in [BLK-001](../../docs/en/blocker-tracker.md).
 2. The down-scoped session policy Unity Catalog issues is written with a **bucket-form ARN**
-   (`arn:aws:s3:::<alias>`), while AWS authorises an access point request against the
+   (`arn:aws:s3:::<alias>`; read from the CloudTrail `AssumeRole` record on 2027-01-02),
+   while AWS authorises an access point request against the
    **access point ARN** (`arn:aws:s3:<region>:<account>:accesspoint/<name>`). The two do not
    match, and a session policy intersects with the role policy — so the role permitting it is not
    enough.
 3. Credentials issued for the native S3 path, in the same session, are accepted. That control is
    what makes the session policy the mechanism rather than an inference from a failure.
-4. The `access_point` field is not in current Unity Catalog documentation. Whether it was ever
+4. The `access_point` field is not in current Unity Catalog documentation, the External Location screen, or the CLI options (checked 2027-01-02). Whether it was ever
    released and why it was removed is **open**.
-5. Asked Databricks 2026-05-26. Filed as a feature gap; no published timeline.
+5. Asked Databricks 2026-05-26. No support case was opened for the 2027-01-02 re-measurement.
+
+![Files on FSx for ONTAP are copied to a general purpose S3 bucket with AWS DataSync or CopyObject, and Databricks reads the bucket through a Unity Catalog external volume](../../docs/images/databricks-standard-s3-staging-en.svg)
+
+Figure: copying to a general purpose bucket and reading it through Unity Catalog (the copy itself was not measured)
 
 **Recommended interim path**: Sync data from FSx for ONTAP into a standard S3 bucket (DataSync), then register that S3 bucket as a UC External Location.
 

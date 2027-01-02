@@ -367,8 +367,8 @@ Lakehouse table formats (Delta Lake, Apache Iceberg, Apache Hudi) rely on specif
 | **Amazon EMR Serverless** | Iceberg | Write | ❌ Not Supported | — | S3FileIO cannot handle S3 AP alias for metadata write/verify. NullPointerException during commit. |
 | **Amazon EMR Serverless** | Delta Lake | Read | ⚠️ Experimental | Delta Lake Spark library | Log reading works |
 | **Amazon EMR Serverless** | Delta Lake | Write/MERGE | ❌ Not Supported | — | Atomic rename required for commit protocol |
-| **Databricks** | Parquet/CSV | Read (External Location) | ⚠️ Registers, cannot read | 2026-08-12 | **Corrected 2026-08-12.** An External Location and External Volume on an S3 AP alias **are** created, with UC's own validation enabled. What is denied is the read, because the vended down-scoped session policy is written in bucket-style ARNs while AWS authorises access-point requests against the access point ARN (`because no session policy allows the s3:ListBucket action`). It reproduces outside Databricks using UC-vended credentials. Read via Instance Profile + boto3 works but bypasses UC governance (PoC only). [Evidence](../../verification-pack/databricks/file-type/evidence/2026-08-12/evidence-record-tokyo.yaml) |
-| **Databricks** | Delta Lake | Read (External Table) | ❌ Not supported | — | Requires reading through a UC External Location on the S3 AP, which is denied (see row above). `CREATE TABLE` against an S3 AP path fails with `UC_CLOUD_STORAGE_ACCESS_FAILURE` |
+| **Databricks** | Parquet/CSV | Read (External Location) | ⚠️ Registers, cannot read | 2026-08-12, 2027-01-02 | **Corrected 2026-08-12.** An External Location and External Volume on an S3 AP alias **are** created, with UC's own validation enabled. What is denied is the read, because the vended down-scoped session policy is written in bucket-style ARNs while AWS authorises access-point requests against the access point ARN (`because no session policy allows the s3:ListBucket action`). It reproduces outside Databricks using UC-vended credentials. Read via Instance Profile + boto3 works but bypasses UC governance (PoC only). [Evidence](../../verification-pack/databricks/file-type/evidence/2026-08-12/evidence-record-tokyo.yaml) Re-measured 2027-01-02 in a new account (workspace us-west-2, access point ap-northeast-1): same result; no access point field exists in the UI, CLI or documentation. |
+| **Databricks** | Delta Lake | Read (External Table) | ❌ Not supported | — | Requires reading through a UC External Location on the S3 AP, which is denied (see row above). `CREATE TABLE` against an S3 AP path fails with `UC_CLOUD_STORAGE_ACCESS_FAILURE` (observed 2026-08-12; not reproduced 2027-01-02, where the path overlapped an external volume and gave a different error) |
 | **Databricks** | Delta Lake | Write/MERGE/Compaction | ❌ Not Supported | — | Delta commit protocol requires rename; S3A rename emulation (copy+delete) may fail without conditional writes |
 | **Databricks** | Unstructured (image/video/doc/audio) | `FILE EXTERNAL` column (FILE type, Beta) | ❌ Not Supported | — | `FILE EXTERNAL` is documented as supported only for files inside a Unity Catalog volume, and a UC external volume on an S3 AP can be created but cannot be read (BLK-001). Structural, not a timing issue. [Evaluation](./databricks-file-type-evaluation.md) |
 | **Databricks** | Unstructured (image/video/doc/audio) | `FILE MANAGED` column (FILE type, Beta) | ⚠️ Available, but copies | UC managed volume as FileSpace | Works, at the cost of copying bytes into UC-managed storage — zero-copy and ONTAP efficiencies are forfeited, and object tags become unreadable (`null` for Databricks-managed storage). Beta has **no automatic garbage collection** — measured 2026-08-12: after a successful `DROP TABLE` the managed files remained in the FileSpace. Also measured: the managed copies are stored under opaque UUID names, so the original filename is lost unless kept in its own column. [Evidence](../../verification-pack/databricks/file-type/evidence/2026-08-12/evidence-record.yaml) |
@@ -703,33 +703,30 @@ Required FSx for ONTAP Throughput = max(
 
 ## Known Limitations — Platform Session Policy Issues
 
-> **Status**: Under investigation with vendor support teams (as of 2026-05-23)
+> **Status**: Databricks re-measured 2027-01-02; Snowflake resolved 2026-06-02 (see below).
 
-Both Databricks and Snowflake apply **session policies** during `AssumeRole` that restrict the `Resource` ARN pattern in IAM actions. FSx for ONTAP S3 Access Points use a different ARN format than standard S3 buckets, which causes object-level operations to fail.
+Both Databricks and Snowflake apply **session policies** during `AssumeRole`, which limit the resources the assumed session can reach. A request through an S3 access point is authorised against ARNs that a bucket-style session policy does not name, so the outcome depends on which ARNs the platform writes into the session policy.
 
 ### Root Cause
 
-| Component | Standard S3 ARN | FSx for ONTAP S3 AP ARN |
-|-----------|----------------|---------------|
-| Bucket-level | `arn:aws:s3:::bucket-name` | `arn:aws:s3:region:account:accesspoint/name` |
-| Object-level | `arn:aws:s3:::bucket-name/key` | `arn:aws:s3:region:account:accesspoint/name/object/key` |
+| Request target | ARN AWS named in the denial (2027-01-02) | What a hand-applied session policy needed to allow a read (2027-01-02) |
+|---|---|---|
+| General purpose bucket | — (reads succeed) | `arn:aws:s3:::<bucket>/*` |
+| FSx for ONTAP S3 access point | `arn:aws:s3:<region>:<account>:accesspoint/<name>[/object/<key>]` | The access point ARN |
+| Access point on a general purpose bucket | `arn:aws:s3:::<underlying-bucket>/<key>` | Both the access point ARN and the underlying bucket ARN |
 
-Platform session policies typically allow:
-- `s3:ListBucket` on `arn:aws:s3:::*` → **matches both formats** (LIST succeeds)
-- `s3:GetObject` on `arn:aws:s3:::*/*` → **does NOT match AP object ARN** (GetObject fails)
-
-This explains the observed behavior where LIST operations succeed but GetObject/PutObject fail with `AccessDenied`.
+The session policy Unity Catalog issued (read from the CloudTrail `AssumeRole` record on 2027-01-02) names the alias as a bucket: `arn:aws:s3:::<alias>` and `arn:aws:s3:::<alias>/<prefix>/*`. That form allowed neither kind of access point. An earlier version of this section said `LIST` succeeds and only object reads fail; on 2027-01-02 `LIST` failed as well, and the 2026-05 partial success depended on an `access_point` field that no longer exists.
 
 ### Databricks — Unity Catalog Session Policy
 
 | Symptom | Detail |
 |---------|--------|
-| **Affected operation** | All object-level S3 operations via Unity Catalog (External Location, External Table) |
-| **Error** | `AccessDenied` on GetObject, PutObject, DeleteObject |
-| **LIST behavior** | Succeeds (bucket-level operation uses different ARN pattern) |
-| **Workaround** | Instance Profile + boto3 in Dedicated mode (bypasses Unity Catalog governance) |
-| **Support case** | Filed with Databricks (session policy + NFS seccomp) |
-| **Additional blocker** | NFS kernel mount blocked by seccomp filter in Databricks runtime |
+| **Affected operation** | Reads through a Unity Catalog External Location / External Volume on an access point alias (`LIST`, `read_files`, `list_files`, `to_file` tried on 2027-01-02). Creating the objects succeeds |
+| **Error** | `UNAUTHORIZED_ACCESS ... statusCode: 403` in Databricks; `no session policy allows the s3:GetObject action` when the issued credential is used from AWS CLI |
+| **Scope** | Same result on an access point of a general purpose bucket, in the workspace Region and in another Region, so not specific to FSx for ONTAP |
+| **Workaround** | Copy to a general purpose bucket and govern the copy in Unity Catalog. Instance Profile + boto3 reads in place outside Unity Catalog governance (2026-05 record) |
+| **Support case** | Asked Databricks 2026-05-26. No case opened for the 2027-01-02 re-measurement |
+| **Additional blocker** | NFS kernel mount blocked by seccomp filter in Databricks runtime (2026-05) |
 
 ### Snowflake — Storage Integration Session Policy
 
@@ -746,8 +743,8 @@ This explains the observed behavior where LIST operations succeed but GetObject/
 
 | Platform | Read (LIST) | Read (GetObject) | Write | Governance Path |
 |----------|:-----------:|:-----------------:|:-----:|:---------------:|
-| Databricks (Unity Catalog) | ✅ | ❌ Blocked | ❌ Blocked | Blocked (session policy) |
-| Databricks (Instance Profile + boto3) | ✅ | ✅ | ✅ | Bypasses UC |
+| Databricks (Unity Catalog) | ❌ (2027-01-02) | ❌ Blocked | ❌ Blocked | Blocked (session policy) |
+| Databricks (Instance Profile + boto3, 2026-05) | ✅ | ✅ | ✅ | Bypasses UC |
 | Snowflake (External Stage) | ✅ | ✅ Verified | N/A (read-only) | Working (2026-06-02) |
 | Snowflake (Iceberg via Glue REST) | ✅ | ✅ Verified | N/A (external catalog) | VENDED_CREDENTIALS (2026-06-05) |
 
