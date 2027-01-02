@@ -123,7 +123,7 @@ FSx for ONTAP (source) → S3 AP / DataSync → S3 → Snowflake Managed Iceberg
                                     Athena (reads it through a Glue table)
 ```
 
-Measured on 2027-01-02 with a small table: Snowflake wrote the Managed Iceberg table to a standard S3 bucket, and Athena read the same rows through a Glue table. Databricks Unity Catalog read the Parquet data file but did not read it as an Iceberg table on the three paths tried, and the cause is not confirmed. EMR was not tried. The diagram therefore shows only the engine that was confirmed. Data ownership stays with the bucket owner, and each platform applies its own governance layer.
+Measured on 2027-01-02 with a small table: Snowflake wrote the Managed Iceberg table to a standard S3 bucket, and Athena read the same rows through a Glue table. On 2027-01-03, Databricks Unity Catalog read the same kind of table through Snowflake catalog federation (a foreign catalog on a connection to Snowflake) and returned the same values; the earlier attempt with hand-made Glue table definitions had not read it as a table. On that path Databricks reads the files directly, so Snowflake masking and row access policies were not applied, and Unity Catalog row filters and column masks were ([evidence](../../verification-pack/snowflake/evidence/2027-01-03/iceberg-federation-log.md)). EMR was not tried. The diagram shows the engine confirmed on 2027-01-02. Data ownership stays with the bucket owner, and each platform applies its own governance layer.
 
 ---
 

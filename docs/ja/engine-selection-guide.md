@@ -123,7 +123,7 @@ FSx for ONTAP (ソース) → S3 AP / DataSync → S3 → Snowflake Managed Iceb
                                     Athena (Glue のテーブル経由で読み取り)
 ```
 
-2027-01-02 に、小さなテーブルで測定しました。Snowflake が Managed Iceberg テーブルを標準 S3 のバケットに書き、Athena が Glue のテーブル経由で同じ行を読みました。Databricks の Unity Catalog は、Parquet のデータファイルは読めましたが、試した 3 経路では Iceberg テーブルとして読めず、原因は確認できていません。EMR は試していません。このため、図には、確認できたエンジンだけを描いています。データの所有権はバケットの所有者に残り、各プラットフォームが独自のガバナンスレイヤーを適用します。
+2027-01-02 に、小さなテーブルで測定しました。Snowflake が Managed Iceberg テーブルを標準 S3 のバケットに書き、Athena が Glue のテーブル経由で同じ行を読みました。2027-01-03 には、Databricks の Unity Catalog が、Snowflake のカタログのフェデレーション（Snowflake への接続に作る外部カタログ）で同じ種類のテーブルを読み、同じ値を返しました。それ以前の、Glue に手作業で登録したテーブル定義では、テーブルとして読めていませんでした。この経路では Databricks がファイルを直接読むため、Snowflake のマスキングポリシーと行アクセスポリシーは適用されず、Unity Catalog の行フィルターと列マスクは適用されました（[検証記録](../../verification-pack/snowflake/evidence/2027-01-03/iceberg-federation-log.md)）。EMR は試していません。図には、2027-01-02 に確認したエンジンを描いています。データの所有権はバケットの所有者に残り、各プラットフォームが独自のガバナンスレイヤーを適用します。
 
 ---
 

@@ -237,7 +237,7 @@ Lakehouse Platform ←→ S3 Access Point ←→ FSx for NetApp ONTAP
 | ゼロコピー RAG | Bedrock KB が FSx for ONTAP S3 Access Points から直接読み取る。COPY INTO なし、ステージングなし、RAG のためのデータ移動なし |
 | サーバーレスファースト | Athena、Glue、EMR Serverless、Lambda はアイドルコストが発生しない。トレードオフ: クエリ課金のため、継続的な高負荷ではリザーブドクラスタより費用予測が難しい |
 | 書き戻し検証済み | EMR、Athena CTAS、DuckDB は FSx for ONTAP S3 Access Points にフラット Parquet を書き戻す。Snowflake と Databricks の経路では書き込みが標準 S3 のステージ経由になる（機構は各節を参照） |
-| S3 上の Iceberg | 測定済み: Glue Data Catalog を使う Athena が、データを access point に置いた Iceberg テーブルを書き込み・読み取りできた（2026-08-06）。Athena が、標準 S3 上の Snowflake の Managed Iceberg テーブルを、Glue のテーブル経由で読めた（2027-01-02）。未確認: EMR Spark が標準 S3 に Iceberg を書き込むこと、Redshift と Databricks がテーブルとして読むこと |
+| S3 上の Iceberg | 測定済み: Glue Data Catalog を使う Athena が、データを access point に置いた Iceberg テーブルを書き込み・読み取りできた（2026-08-06）。Athena が、標準 S3 上の Snowflake の Managed Iceberg テーブルを、Glue のテーブル経由で読めた（2027-01-02）。Databricks が、Snowflake の Managed Iceberg テーブルを、Snowflake のカタログのフェデレーションで読めた（2027-01-03、[検証記録](../../verification-pack/snowflake/evidence/2027-01-03/iceberg-federation-log.md)）。未確認: EMR Spark が標準 S3 に Iceberg を書き込むこと、Redshift が読むこと |
 
 ### Google BigQuery Omni
 
