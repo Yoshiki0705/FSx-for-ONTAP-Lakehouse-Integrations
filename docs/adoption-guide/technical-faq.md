@@ -61,7 +61,7 @@ A PoC with actual target files is recommended to validate accuracy for a specifi
 ### Q: Can I run SQL with Amazon Athena on existing files in an on-premises NFS or SMB share without moving the data?
 
 **A:**
-- Athena cannot read an on-premises share directly. If the files are on an Amazon FSx for NetApp ONTAP volume, attaching S3 Access Points lets Athena query them in place, with no copy. The files must already be on an FSx for ONTAP volume; this repository does not describe how to place on-premises files there ([AWS: Query files with SQL using Amazon Athena](https://docs.aws.amazon.com/fsx/latest/ONTAPGuide/tutorial-query-data-with-athena.html), read 2027-01-03).
+- Athena cannot read an on-premises share directly. If the files are on an Amazon FSx for NetApp ONTAP volume, attaching S3 Access Points lets Athena query them in place, with no copy. The files must already be on an FSx for ONTAP volume ([AWS: Query files with SQL using Amazon Athena](https://docs.aws.amazon.com/fsx/latest/ONTAPGuide/tutorial-query-data-with-athena.html), read 2027-01-03).
 - NFS and SMB users and applications keep writing to the volume. Athena reads the same files through the S3 API (same AWS page).
 - Conditions from the same AWS page:
   - The access point's network origin is the internet. Athena accesses S3 from managed infrastructure outside your VPC, so a VPC-origin access point rejects its requests, and the `aws:SourceVpc` and `aws:SourceVpce` condition keys cannot be used.

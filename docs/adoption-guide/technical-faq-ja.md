@@ -61,7 +61,7 @@
 ### Q: オンプレミスの NFS や SMB の共有にある既存のファイルを、データを移さずに Amazon Athena で SQL 分析できますか？
 
 **A:**
-- オンプレミスの共有のままでは、Athena から直接は読めません。ファイルが Amazon FSx for NetApp ONTAP のボリュームにあれば、S3 Access Points を付けることで、コピーせずにその場でクエリできます。ファイルが先に FSx for ONTAP のボリュームにある必要があります。オンプレミスのファイルをそこへ置く方法は、このリポジトリには記載がありません（[AWS: Query files with SQL using Amazon Athena](https://docs.aws.amazon.com/fsx/latest/ONTAPGuide/tutorial-query-data-with-athena.html)、2027-01-03 に確認）。
+- オンプレミスの共有のままでは、Athena から直接は読めません。ファイルが Amazon FSx for NetApp ONTAP のボリュームにあれば、S3 Access Points を付けることで、コピーせずにその場でクエリできます。ファイルが先に FSx for ONTAP のボリュームにある必要があります（[AWS: Query files with SQL using Amazon Athena](https://docs.aws.amazon.com/fsx/latest/ONTAPGuide/tutorial-query-data-with-athena.html)、2027-01-03 に確認）。
 - NFS や SMB の利用者とアプリケーションは、ボリュームへ書き込み続けられます。Athena は同じファイルを S3 API で読みます（同じ AWS の文書）。
 - 同じ AWS の文書に書かれた条件は次のとおりです。
   - アクセスポイントのネットワーク起点はインターネットにします。Athena は VPC の外のマネージドな基盤から S3 にアクセスするため、VPC 起点のアクセスポイントは Athena の要求を拒否します。`aws:SourceVpc` と `aws:SourceVpce` の条件キーは使えません。
