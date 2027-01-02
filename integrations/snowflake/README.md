@@ -75,7 +75,7 @@ Each "Ran" entry is one run in the test environment on 2027-01-02 unless a date 
 | AI RAG / semantic search (Cortex Search) | Ran | Snowflake (copy) | `COPY INTO` a table, then create the service. 1,000 rows, 10 `SEARCH_PREVIEW` queries: 162-216 ms server-side |
 | Automated enrichment (Dynamic Table) | Ran through a standard table | Snowflake (copy) | `COPY INTO` a standard table, then the Dynamic Table. An External Table as the source is rejected |
 | Share curated data with partners | Not re-run | Snowflake | Unchanged from the earlier revision |
-| Open format for multi-engine access | Ran for Snowflake and Athena | Standard Amazon S3 (not FSx for ONTAP) | `COPY INTO` a Managed Iceberg Table on a standard S3 external volume. Athena read it through a Glue table. Databricks not tested |
+| Open format for multi-engine access | Ran for Snowflake and Athena | Standard Amazon S3 (not FSx for ONTAP) | `COPY INTO` a Managed Iceberg Table on a standard S3 external volume. Athena read it through a Glue table. Databricks: the Parquet data file was readable through a Unity Catalog External Location; reading it as an Iceberg table failed on the three paths tried, including a Glue foreign catalog (2027-01-02, [evidence](../../verification-pack/databricks/evidence/2027-01-02/b-c-d-log.md)) |
 | Scheduled ingestion | Ran | Snowflake (copy) | A Task with `COPY INTO` or `ALTER EXTERNAL TABLE ... REFRESH`. A 1-minute schedule showed a new file after 59 seconds |
 | Real-time auto-ingest (Snowpipe) | ❌ | — | No S3 Event Notifications. The synthesized-notification workarounds are [checked on the AWS side only](docs/en/snowpipe-verification-results.md) |
 | Iceberg on an FSx for ONTAP access point | ❌ | — | Use standard Amazon S3 |
@@ -91,9 +91,11 @@ Each "Ran" entry is one run in the test environment on 2027-01-02 unless a date 
 > "With an External Table, the data is stored on FSx for ONTAP and is read by Snowflake when a query runs. The read data is transferred to Snowflake's compute for processing. `COPY INTO`, Cortex Search, Dynamic Tables and Managed Iceberg Tables create a copy in Snowflake storage or in a standard S3 bucket. The same files stay reachable over NFS and SMB, and ONTAP features such as Snapshot continue to apply to the volume."
 
 **For customers comparing Snowflake and Databricks for NAS data:**
-> "In our 2026-05 test, Snowflake read an FSx for ONTAP access point once the stage carried the access point ARN. In the same month, Unity Catalog in Databricks was denied because of the session policy it issues ([details](../../docs/en/blocker-tracker.md)). Both are dated observations, and the Databricks result is being re-run. Choose by the result in your environment."
+> In a 2026-05 test, Snowflake read an FSx for ONTAP S3 Access Point once the external stage (the Snowflake object that points at a storage location) carried the access point ARN in `AWS_ACCESS_POINT_ARN`. On 2027-01-02 this was re-measured on both sides. In Databricks (Trial account on AWS; Unity Catalog metastore and Serverless SQL warehouse in us-west-2; access point in ap-northeast-1 with a UNIX-type file system user; one run per operation), an External Location and External Volume on the access point alias were created, and the four reads tried (`LIST`, `read_files`, `list_files`, `to_file`) failed with authorization errors, `LIST` and `read_files` with HTTP 403. The AWS error said no session policy allowed the request, and the CloudTrail `AssumeRole` record showed that the session policy Unity Catalog attached names the alias as a bucket ARN. An access point on a general purpose S3 bucket was denied the same way, so this is not specific to FSx for ONTAP ([evidence](../../verification-pack/databricks/evidence/2027-01-02/b-c-d-log.md), [BLK-001](../../docs/en/blocker-tracker.md#blk-001-uc-credential-vending-does-not-authorise-s3-ap-reads)).
+>
+> The two products differ in what a user can set. Snowflake has a stage property that takes the access point ARN. On Databricks, no field naming an access point was found on the External Location creation screen, in the Databricks CLI `external-locations create` options, or on the External Location documentation page (checked 2027-01-02; other Databricks pages were not read). Neither configuration is described in the vendor documentation that was read: the Snowflake path is a tested configuration, not a documented one, and the Databricks path is not readable in these tests. Choose by where your governance and compute already live, and test in your own environment.
 
-> **Note (Databricks via standard-S3 staging)**: the statements above concern reading an FSx for ONTAP S3 Access Point directly. With Databricks, staging to a standard S3 bucket made unstructured-data AI work under Unity Catalog governance (`ai_query` Vision, `ai_parse_document` OCR, `FILE EXTERNAL`, AI Functions, Genie) in the [standard-S3 PoC](../../docs/en/databricks-standard-s3-unstructured-poc.md) ([日本語](../../docs/ja/databricks-standard-s3-unstructured-poc.md)). Reading in place (Snowflake External Table) and processing after staging to standard S3 (either engine) suit different requirements.
+> **Note (Databricks via standard-S3 staging)**: the statements above concern reading an FSx for ONTAP S3 Access Point directly. With Databricks, copying the files to a general purpose S3 bucket and registering that bucket in Unity Catalog made `ai_query` (image), `ai_parse_document`, `FILE EXTERNAL`, `ai_classify`, `ai_analyze_sentiment`, `ai_gen` and Genie work (re-measured 2027-01-02; Serverless SQL warehouse in us-west-2, bucket in ap-northeast-1). One model name from the earlier test, `databricks-claude-3-7-sonnet`, was not in this workspace's model list and failed. In the Genie test, one question asked three times returned the same SQL each time, and its total did not match the expected all-rows total (other wordings were not tried). See the [standard-S3 PoC](../../docs/en/databricks-standard-s3-unstructured-poc.md). Reading in place (Snowflake External Table) and processing after staging to standard S3 (either engine) suit different requirements.
 
 ### Customer Qualification Questions
 
@@ -306,15 +308,23 @@ FSx for ONTAP
 
 ```
 Q: Does the data need to stay on FSx for ONTAP?
-├── YES → External Table
-│         Q: Do you need Vision AI on images?
-│         ├── YES → COPY FILES to internal stage for Vision AI only
+├── YES → External Table on a stage with AWS_ACCESS_POINT_ARN
+│         Q: Do you need AI on images or PDFs?
+│         ├── YES → AI_COMPLETE / AI_PARSE_DOCUMENT with TO_FILE on that stage
+│         │         (ran 2027-01-02; COPY FILES to an internal stage only if TO_FILE fails in your account)
 │         └── NO → External Table is sufficient (text AI works directly)
 │
 └── NO → COPY INTO internal table
           Q: Do you need real-time freshness?
           ├── YES → Snowpipe (if S3 bucket) or scheduled COPY INTO (if FSx for ONTAP S3 AP)
           └── NO → Batch COPY INTO on schedule
+          Q: Do you need automatic enrichment?
+          └── YES → Dynamic Table on the internal table (it cannot select from an External Table)
+          Q: Do other engines need to read the data?
+          └── YES → Managed Iceberg Table on a standard S3 external volume
+                    (Athena read it through Glue; Databricks did not read it as a table on the three paths tried)
+          Q: Do you share data with partners or suppliers?
+          └── YES → Snowflake Data Sharing
 ```
 
 ### Cost Comparison

@@ -65,7 +65,7 @@ ARN なしで `access denied` になる原因は、Snowflake のドキュメン�
 | AI RAG / セマンティック検索（Cortex Search） | 動作した | Snowflake（コピー） | `COPY INTO` でテーブルに取り込んでからサービスを作成。1,000 行、`SEARCH_PREVIEW` 10 回で、サーバー側 162〜216 ms |
 | 自動化エンリッチメント（Dynamic Table） | 標準テーブル経由で動作した | Snowflake（コピー） | `COPY INTO` で標準テーブルに取り込んでから Dynamic Table を作成。External Table を元にすると拒否される |
 | パートナーとキュレート済みデータを共有 | 再実行なし | Snowflake | 以前の版から変更なし |
-| マルチエンジン用オープンフォーマット | Snowflake と Athena で動作した | 標準 Amazon S3（FSx for ONTAP ではない） | 標準 S3 の外部ボリューム上の Managed Iceberg Table へ `COPY INTO`。Athena は Glue のテーブル経由で読み取れた。Databricks は未検証 |
+| マルチエンジン用オープンフォーマット | Snowflake と Athena で動作した | 標準 Amazon S3（FSx for ONTAP ではない） | 標準 S3 の外部ボリューム上の Managed Iceberg Table へ `COPY INTO`。Athena は Glue のテーブル経由で読み取れた。Databricks: Parquet のデータファイルは Unity Catalog の External Location から読めた。Iceberg テーブルとしての読み取りは、Glue の外部カタログを含む、試した 3 経路で失敗した（2027-01-02、[検証記録](../../../../verification-pack/databricks/evidence/2027-01-02/b-c-d-log.md)） |
 | 定期的な取り込み | 動作した | Snowflake（コピー） | `COPY INTO` または `ALTER EXTERNAL TABLE ... REFRESH` を実行する Task。1 分のスケジュールで、新しいファイルが 59 秒後に見えた |
 | リアルタイム自動取り込み（Snowpipe） | ❌ | — | S3 Event Notifications なし。合成通知の回避策は[AWS 側だけを確認](snowpipe-verification-results.md) |
 | FSx for ONTAP の access point 上の Iceberg | ❌ | — | 標準 Amazon S3 を使う |
@@ -81,9 +81,11 @@ ARN なしで `access denied` になる原因は、Snowflake のドキュメン�
 > 「External Table では、データは FSx for ONTAP に保存され、クエリの実行時に Snowflake が読み取ります。読み取ったデータは処理のために Snowflake のコンピュートへ転送されます。`COPY INTO`、Cortex Search、Dynamic Table、Managed Iceberg Table は、Snowflake のストレージ、または標準 S3 のバケットにコピーを作ります。同じファイルは NFS と SMB からも引き続き参照でき、Snapshot などの ONTAP の機能はボリュームに適用されたままです。」
 
 **NAS 統合で Snowflake と Databricks を比較検討中の利用者向け:**
-> 「2026-05 のテストでは、ステージに access point の ARN を付けると Snowflake は FSx for ONTAP の access point を読み取れました。同じ月に、Databricks の Unity Catalog は、発行されるセッションポリシーが原因で拒否されました（[詳細](../../../../docs/ja/blocker-tracker.md)）。どちらも日付つきの観測で、Databricks の結果は再検証を予定しています。お客様の環境での結果で選んでください。」
+> 2026-05 のテストでは、Snowflake の外部ステージ（保存場所を指す Snowflake のオブジェクト）に `AWS_ACCESS_POINT_ARN` で access point の ARN を付けると、FSx for ONTAP の S3 Access Point を読み取れました。2027-01-02 に両方を測り直しました。Databricks（AWS 上の Trial アカウント。Unity Catalog のメタストアと Serverless SQL Warehouse は us-west-2、access point は ap-northeast-1 で、ファイルシステムのユーザーは UNIX 型。操作ごとに 1 回）では、access point の別名に対する External Location と External Volume は作成できました。試した 4 つの読み取り（`LIST`、`read_files`、`list_files`、`to_file`）は認可エラーで失敗し、`LIST` と `read_files` は HTTP 403 を返しました。AWS のエラーは、どのセッションポリシーもその要求を許可していないと示しました。CloudTrail の `AssumeRole` の記録では、Unity Catalog が付けたセッションポリシーが、別名をバケット名とした ARN で書かれていました。汎用 S3 バケットの access point でも同じように拒否されたので、FSx for ONTAP に固有の挙動ではありません（[検証記録](../../../../verification-pack/databricks/evidence/2027-01-02/b-c-d-log.md)、[BLK-001](../../../../docs/ja/blocker-tracker.md)）。
+>
+> 利用者が設定できる項目に違いがあります。Snowflake には、access point の ARN を渡すステージのプロパティがあります。Databricks では、External Location の作成画面、Databricks CLI の `external-locations create` のオプション、External Location の文書のページに、access point を指定するフィールドは見つかりませんでした（2027-01-02 に確認。他の Databricks の文書は読んでいません）。読んだベンダーの文書は、どちらの構成も記載していません。Snowflake の経路はテストで動いた構成で、文書化された構成ではありません。Databricks の経路は、このテストでは読めませんでした。ガバナンスとコンピュートが今どこにあるかで選び、ご自身の環境で確かめてください。
 
-> **補足（Databricks を標準 S3 ステージングで使う場合）**: 上記は FSx for ONTAP S3 Access Point を直接読む前提です。Databricks では、標準 S3 バケットへステージングすると、Unity Catalog のガバナンス下で非構造化データ AI（`ai_query` Vision、`ai_parse_document` OCR、`FILE EXTERNAL`、AI Functions、Genie）が動作しました（[標準 S3 PoC](../../../../docs/ja/databricks-standard-s3-unstructured-poc.md) / [English](../../../../docs/en/databricks-standard-s3-unstructured-poc.md)）。その場で読む構成（Snowflake の External Table）と、標準 S3 へステージングしてから処理する構成（どちらのエンジンでも可）は、要件で使い分けます。
+> **補足（Databricks を標準 S3 ステージングで使う場合）**: 上記は FSx for ONTAP S3 Access Point を直接読む前提です。Databricks では、ファイルを汎用 S3 バケットへコピーし、そのバケットを Unity Catalog に登録すると、`ai_query`（画像）、`ai_parse_document`、`FILE EXTERNAL`、`ai_classify`、`ai_analyze_sentiment`、`ai_gen`、Genie が動作しました（2027-01-02 に再測定。Serverless SQL Warehouse は us-west-2、バケットは ap-northeast-1）。以前のテストで使ったモデル名の 1 つ、`databricks-claude-3-7-sonnet` は、このワークスペースのモデル一覧になく、失敗しました。Genie は 1 つの質問に 3 回とも同じ SQL を返し、その合計は全行の合計（期待値）と違いました（別の言い回しは試していません）。[標準 S3 の PoC](../../../../docs/ja/databricks-standard-s3-unstructured-poc.md) を参照してください。その場で読む構成（Snowflake の External Table）と、標準 S3 へステージングしてから処理する構成（どちらのエンジンでも可）は、要件で使い分けます。
 
 ## 代替経路とサポート状況
 
@@ -265,21 +267,23 @@ FSx for ONTAP
 
 ```
 Q: データは FSx for ONTAP に残す必要がある？
-├── YES → External Table
-│         Q: 画像に対する Vision AI が必要？
-│         ├── YES → Vision AI 用のみ COPY FILES で内部ステージへ
+├── YES → AWS_ACCESS_POINT_ARN 付きのステージの External Table
+│         Q: 画像や PDF に AI を使う必要がある？
+│         ├── YES → そのステージで TO_FILE を使い、AI_COMPLETE / AI_PARSE_DOCUMENT
+│         │         （2027-01-02 に動作。お使いのアカウントで TO_FILE が失敗するときだけ、COPY FILES で内部ステージへ）
 │         └── NO → External Table で十分（テキスト AI は直接動作）
-│                   Q: 自動エンリッチメントが必要？
-│                   ├── YES → Dynamic Table (TARGET_LAG = '1 hour', FULL refresh)
-│                   └── NO → External Table のまま使用
 │
 └── NO → COPY INTO で内部テーブル
-          Q: マルチエンジンアクセス（Databricks/Athena）が必要？
-          ├── YES → Managed Iceberg Table（オープン形式で S3 に書き込み）
-          └── NO → 標準内部テーブル
-                    Q: パートナー/サプライヤーとデータ共有が必要？
-                    ├── YES → Snowflake Data Sharing（ガバナンス付き配布）
-                    └── NO → 内部テーブルのまま使用
+          Q: リアルタイムの鮮度が必要？
+          ├── YES → Snowpipe（S3 バケットの場合）、またはスケジュールした COPY INTO（FSx for ONTAP の S3 Access Points の場合）
+          └── NO → スケジュールしたバッチの COPY INTO
+          Q: 自動エンリッチメントが必要？
+          └── YES → 内部テーブルを元にした Dynamic Table（External Table は元にできない）
+          Q: 他のエンジンからも読む必要がある？
+          └── YES → 標準 S3 の外部ボリューム上の Managed Iceberg Table
+                    （Athena は Glue 経由で読めた。Databricks は、試した 3 経路ではテーブルとして読めなかった）
+          Q: パートナーやサプライヤーとデータを共有する？
+          └── YES → Snowflake Data Sharing
 ```
 
 ### コスト比較
