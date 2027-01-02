@@ -183,28 +183,31 @@ def databricks_staging() -> Diagram:
 
 def s3ap_copy_directions() -> Diagram:
     """Server-side copy between a general purpose bucket and an access point, by
-    direction: which direction this verification ran and which it did not."""
+    direction. Both rows have the same shape (FSx for ONTAP, access point, bucket) so
+    the data source is visible in each direction."""
     return Diagram(
         id="s3ap-copy-directions",
         name="Server-side copy directions",
         title="汎用バケットと Access Points のサーバーサイドコピー（向きごとの扱い）",
         grid=Grid(col_pitch=360, row_pitch=200, box_w=290),
         nodes=[
-            Node("bucket1", "Amazon S3<br>(汎用バケット)", 0, 0, RESOURCE, icon=BUCKET),
-            Node("ap1", "Amazon S3<br>Access Points", 1, 0, RESOURCE, icon=S3AP),
-            Node("ap2", "Amazon S3<br>Access Points", 0, 1, RESOURCE, icon=S3AP),
-            Node("bucket2", "Amazon S3<br>(汎用バケット)", 1, 1, RESOURCE, icon=BUCKET),
-            Node("fsxn", "Amazon FSx for<br>NetApp ONTAP", 2, 0, icon=FSXN),
+            Node("fsx_a", "Amazon FSx for<br>NetApp ONTAP", 0, 0, icon=FSXN),
+            Node("ap_a", "Amazon S3<br>Access Points", 1, 0, RESOURCE, icon=S3AP),
+            Node("bucket_a", "Amazon S3<br>(汎用バケット)", 2, 0, RESOURCE, icon=BUCKET),
+            Node("bucket_b", "Amazon S3<br>(汎用バケット)", 0, 1, RESOURCE, icon=BUCKET),
+            Node("ap_b", "Amazon S3<br>Access Points", 1, 1, RESOURCE, icon=S3AP),
+            Node("fsx_b", "Amazon FSx for<br>NetApp ONTAP", 2, 1, icon=FSXN),
         ],
         edges=[
-            Edge("bucket1", "ap1", "CopyObject: 成功（2027-01-02）"),
-            Edge("ap1", "fsxn"),
-            Edge("ap2", "bucket2", "CopyObject: 今回は未実施"),
+            Edge("fsx_a", "ap_a"),
+            Edge("ap_a", "bucket_a", "CopyObject: 今回は未実施"),
+            Edge("bucket_b", "ap_b", "CopyObject: 成功（2027-01-02）"),
+            Edge("ap_b", "fsx_b"),
         ],
         groups=[Group("aws_cloud", "AWS Cloud", (0, 2), (0, 1))],
         notes=[
-            ("検証した向き", "汎用バケットから Access Points。2027-01-02、ap-northeast-1 で CopyObject が成功"),
-            ("今回は実施していない向き", "Access Points から汎用バケット。以前の記録では 2026-12-08 まで成功、2026-12-21 以降は 403"),
+            ("上段: ボリュームから汎用バケット", "今回は実施していない向き。以前の記録では 2026-12-08 まで成功、2026-12-21 以降は 403"),
+            ("下段: 汎用バケットからボリューム", "検証した向き。2027-01-02、ap-northeast-1 で CopyObject が成功"),
         ],
     )
 
@@ -304,10 +307,10 @@ EN = {
     "汎用バケットと Access Points のサーバーサイドコピー（向きごとの扱い）": "Server-side copy between a general purpose bucket and access points, by direction",
     "CopyObject: 成功（2027-01-02）": "CopyObject: succeeded",
     "CopyObject: 今回は未実施": "CopyObject: not run this time",
-    "検証した向き": "Direction verified",
-    "汎用バケットから Access Points。2027-01-02、ap-northeast-1 で CopyObject が成功": "General purpose bucket to access point. CopyObject succeeded on 2027-01-02 in ap-northeast-1",
-    "今回は実施していない向き": "Direction not run this time",
-    "Access Points から汎用バケット。以前の記録では 2026-12-08 まで成功、2026-12-21 以降は 403": "Access point to general purpose bucket. An earlier record shows success up to 2026-12-08 and 403 from 2026-12-21",
+    "上段: ボリュームから汎用バケット": "Top row: volume to general purpose bucket",
+    "今回は実施していない向き。以前の記録では 2026-12-08 まで成功、2026-12-21 以降は 403": "Direction not run this time. An earlier record shows success up to 2026-12-08 and 403 from 2026-12-21",
+    "下段: 汎用バケットからボリューム": "Bottom row: general purpose bucket to volume",
+    "検証した向き。2027-01-02、ap-northeast-1 で CopyObject が成功": "Direction verified. CopyObject succeeded on 2027-01-02 in ap-northeast-1",
 }
 
 DIAGRAMS = [duckdb_routes, databricks_overview, databricks_denial, databricks_staging, databricks_iceberg, s3ap_copy_directions]

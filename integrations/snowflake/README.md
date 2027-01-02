@@ -155,6 +155,14 @@ Why it matters for a data lake that uses Snowflake:
 
 AWS documents `CopyObject` and `UploadPartCopy` in both directions between a general purpose bucket and an access point attached to an FSx for ONTAP volume, in the same Region ([compatibility table](https://docs.aws.amazon.com/fsx/latest/ONTAPGuide/access-points-for-fsxn-object-api-support.html), read 2027-01-02). This README does not report results by copy direction.
 
+#### Example: archive and ingest with checks and approval
+
+A published example puts both directions to use: an article ([Japanese](https://hakobiya.hatenablog.com/entry/fsxn-s3ap-archive-verify-delete), [English](https://dev.to/aws-builders/archiveless-archive-and-ingest-between-fsx-for-ontap-and-s3-with-checks-and-approval-as-reusable-3n2i)) and its reusable code, [archive-verify-delete](https://github.com/Yoshiki0705/FSx-for-ONTAP-S3AccessPoints-Serverless-Patterns/blob/main/solutions/data-lifecycle/archive-verify-delete/README.en.md). The figures below come from that article, not from a re-run in this repository.
+
+- **Idea.** Files that stay for years and are rarely opened are copied from the volume to an S3 Glacier storage class, checked against the source, and removed from the volume only after a person approves. The ingest process goes the other way: it copies bucket objects to the volume as files and removes nothing. Both go through S3 Access Points.
+- **Implementation.** AWS Step Functions state machines run the copy, the integrity check and the approval. An Amazon DynamoDB table records which file sits under which key, and an AWS Lambda function records the approval. A file is removed only when its copy passes the check and a person approves.
+- **Verification** (ap-northeast-1, 2026-11-24 to 2026-12-09, each step once unless noted). Six restored files, one of them 5.5 GiB, matched the SHA-256 values taken before the copy (2026-11-26). Rewriting the copy before approval, or rewriting the source during the wait, stopped the removal. The copy from an access point to a bucket in another Region (Osaka) returned `AccessDenied`, and the copy from a bucket in the volume's Region (Tokyo) to that Osaka bucket succeeded. The article's copy from an access point to a bucket predates the `403 AccessDenied` in the table above (2026-12-21).
+
 ## Data Location by Feature
 
 | Feature | Where the data is stored | Copy |

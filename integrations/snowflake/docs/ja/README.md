@@ -121,6 +121,14 @@ Snowflake を使うデータレイクにとっての意味は、次のとおり�
 
 AWS は、同じリージョン内で、汎用バケットと FSx for ONTAP のボリュームにアタッチした access point の間の両方向について、`CopyObject` と `UploadPartCopy` をドキュメントに記載しています（[互換性の表](https://docs.aws.amazon.com/fsx/latest/ONTAPGuide/access-points-for-fsxn-object-api-support.html)、2027-01-02 に確認）。この README には、コピーの方向ごとの結果を書いていません。
 
+#### 例: 確認と承認つきのアーカイブと取り込み
+
+公開済みの例が、両方向のコピーを使っています。記事（[日本語](https://hakobiya.hatenablog.com/entry/fsxn-s3ap-archive-verify-delete)、[英語](https://dev.to/aws-builders/archiveless-archive-and-ingest-between-fsx-for-ontap-and-s3-with-checks-and-approval-as-reusable-3n2i)）と、再利用できるコード [archive-verify-delete](https://github.com/Yoshiki0705/FSx-for-ONTAP-S3AccessPoints-Serverless-Patterns/blob/main/solutions/data-lifecycle/archive-verify-delete/README.en.md) です。以下の数値は、この記事の測定で、このリポジトリでは再実行していません。
+
+- **着想。** 何年も残り、ほとんど開かれないファイルを、ボリュームから S3 Glacier のストレージクラスへコピーし、元と一致するかを確かめ、人が承認した後にだけボリュームから取り除きます。取り込み処理は逆向きで、バケットのオブジェクトをファイルとしてボリュームへコピーし、何も取り除きません。どちらも S3 Access Points を通ります。
+- **実装。** AWS Step Functions のステートマシンが、コピー、整合性チェック、承認を進めます。Amazon DynamoDB のテーブルが、どのファイルがどのキーにあるかを記録し、AWS Lambda 関数が承認を記録します。コピーが整合性チェックに通り、人が承認したファイルだけを取り除きます。
+- **検証**（ap-northeast-1、2026-11-24 から 2026-12-09、特に書かない限り各手順 1 回）。戻した 6 ファイル（うち 1 つは 5.5 GiB）の SHA-256 が、コピー前の値と一致しました（2026-11-26）。承認の前にコピーを書き換えても、承認を待つ間にコピー元を書き換えても、取り除きは止まりました。Access Point から別のリージョン（大阪）のバケットへのコピーは `AccessDenied` になり、ボリュームと同じリージョン（東京）のバケットから大阪のバケットへのコピーは成功しました。この記事の Access Point からバケットへのコピーは、上の表の `403 AccessDenied`（2026-12-21 以降）より前の測定です。
+
 ## 機能ごとのデータの置き場所
 
 | 機能 | データの置き場所 | コピー |
