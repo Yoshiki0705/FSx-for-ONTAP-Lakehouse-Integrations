@@ -76,7 +76,7 @@ Lakehouse Platform ←→ S3 Access Point ←→ FSx for NetApp ONTAP
 |---|---|
 | 読み取り | 既存 Iceberg テーブル（Glue Catalog にメタデータ、FSx for ONTAP S3 Access Points にデータファイル）は GetObject 経由で理論的に読み取り可能。完全な検証は未実施 |
 | 書き込み | 非サポート。S3FileIO が AP エイリアスでのメタデータ書き込み/検証を処理できず、コミット時に NullPointerException。Conditional writes 非サポート |
-| 動作する代替パス | EMR Spark が標準 S3 に Iceberg を書き込み → Glue Catalog に登録 → Athena/Redshift/Snowflake/Databricks からクエリ。FSx for ONTAP S3 Access Points は読み取り専用ソースデータとして機能 |
+| 動作する代替パス | Iceberg テーブルを標準 S3 に書き、Glue Data Catalog に登録する。測定済み: Glue Data Catalog を使う Athena が、データを access point に置いた Iceberg テーブルを書き込み・読み取りできた（2026-08-06）。Athena が、標準 S3 上の Snowflake の Managed Iceberg テーブルを、Glue のテーブル経由で読めた（2027-01-02、小さなテーブル）。未確認: EMR Spark が標準 S3 に Iceberg を書き込むこと、Redshift が読み取ること。Databricks は、データファイルは読めたが、試した 3 経路では Iceberg テーブルとして読めなかった（2027-01-02）。FSx for ONTAP S3 Access Points は読み取り専用ソースデータとして機能 |
 | Snowflake パス | FSx for ONTAP S3 Access Points → External Stage → COPY INTO → Snowflake Managed Iceberg Table（ユーザー所有の S3 上のオープン形式、2026年5月確認済み） |
 | カタログオプション | Glue Catalog（AWS ネイティブ）、Snowflake Managed Iceberg（Snowflake ネイティブ）、Databricks UC Iceberg REST Catalog（Databricks ネイティブ） |
 
@@ -116,7 +116,7 @@ Lakehouse Platform ←→ S3 Access Point ←→ FSx for NetApp ONTAP
 | NetApp パートナーシップ | Dremio と NetApp が NetApp INSIGHT 2024（2024年9月）で Hybrid Iceberg Lakehouse ジョイントソリューションを発表。ONTAP S3、NAS、StorageGRID ソースをカバーする完全なデプロイメントガイドが [docs.netapp.com](https://docs.netapp.com/us-en/netapp-solutions/data-analytics/dremio-lakehouse-introduction.html) に存在 |
 | FSx for ONTAP 統合 | NetApp ブログ（2025年1月）で Dremio Cloud + FSx for ONTAP S3 Access Points を NAS データ上の AI-ready 分析のジョイントソリューションとして紹介（[netapp.com](https://www.netapp.com/blog/ai-insights-ontap-s3-access-points-dremio/)） |
 | 主要機能 | Iceberg ネイティブクエリエンジン、リフレクション（マテリアライズド高速化）、セマンティックレイヤー、data-as-code（Nessie Git-like バージョニング） |
-| Iceberg 相互運用性 | Dremio が書き込む Iceberg テーブルは Snowflake（External Iceberg Table）、Databricks（UC Iceberg）、Athena（Glue Catalog）、EMR、Trino から読み取り可能 |
+| Iceberg 相互運用性 | このリポジトリでは確認していない。Dremio が書いた Iceberg テーブルを、Snowflake、Databricks、Athena、EMR、Trino から読んだ記録はない |
 | このリポジトリで未検証の理由 | Dremio Cloud またはセルフマネージド Dremio インスタンスが必要。NetApp/Dremio ジョイントソリューションドキュメントがリファレンスアーキテクチャを提供。将来のフェーズで独自検証を追加する可能性あり |
 
 ---
@@ -237,7 +237,7 @@ Lakehouse Platform ←→ S3 Access Point ←→ FSx for NetApp ONTAP
 | ゼロコピー RAG | Bedrock KB が FSx for ONTAP S3 Access Points から直接読み取る。COPY INTO なし、ステージングなし、RAG のためのデータ移動なし |
 | サーバーレスファースト | Athena、Glue、EMR Serverless、Lambda はアイドルコストが発生しない。トレードオフ: クエリ課金のため、継続的な高負荷ではリザーブドクラスタより費用予測が難しい |
 | 書き戻し検証済み | EMR、Athena CTAS、DuckDB は FSx for ONTAP S3 Access Points にフラット Parquet を書き戻す。Snowflake と Databricks の経路では書き込みが標準 S3 のステージ経由になる（機構は各節を参照） |
-| S3 上の Iceberg | EMR Spark が標準 S3 に Iceberg テーブル作成 → Glue Catalog に登録 → Athena/Redshift/Snowflake/Databricks からクエリ可能 |
+| S3 上の Iceberg | 測定済み: Glue Data Catalog を使う Athena が、データを access point に置いた Iceberg テーブルを書き込み・読み取りできた（2026-08-06）。Athena が、標準 S3 上の Snowflake の Managed Iceberg テーブルを、Glue のテーブル経由で読めた（2027-01-02）。未確認: EMR Spark が標準 S3 に Iceberg を書き込むこと、Redshift と Databricks がテーブルとして読むこと |
 
 ### Google BigQuery Omni
 

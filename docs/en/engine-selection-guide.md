@@ -120,10 +120,10 @@ FSx for ONTAP (source) → S3 AP / DataSync → S3 → Snowflake Managed Iceberg
                                                           ↓
                                                 Same Iceberg on S3
                                                           ↓
-                                    Databricks UC / Athena / EMR (read Iceberg)
+                                    Athena (reads it through a Glue table)
 ```
 
-No vendor lock-in. Data ownership retained. Each platform applies its own governance layer.
+Measured on 2027-01-02 with a small table: Snowflake wrote the Managed Iceberg table to a standard S3 bucket, and Athena read the same rows through a Glue table. Databricks Unity Catalog read the Parquet data file but did not read it as an Iceberg table on the three paths tried, and the cause is not confirmed. EMR was not tried. The diagram therefore shows only the engine that was confirmed. Data ownership stays with the bucket owner, and each platform applies its own governance layer.
 
 ---
 
