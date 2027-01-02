@@ -409,7 +409,7 @@ ts_array = pa.array(df['timestamp'].values.astype('datetime64[us]'), type=pa.tim
 
 ## パフォーマンス特性
 
-**重要**: FSx for ONTAP S3 Access Points 経由の S3 API アクセスは、**ネイティブ S3 のパフォーマンスと同等ではありません**。パフォーマンスは FSx for ONTAP ファイルシステムのプロビジョンドスループット容量に依存します。
+**重要**: FSx for ONTAP S3 Access Points 経由の S3 API アクセスは、**ネイティブ S3 のパフォーマンスと同等ではありません**。パフォーマンスは FSx for ONTAP ファイルシステムのプロビジョンドスループットキャパシティに依存します。
 
 | 特性 | FSx for ONTAP S3 Access Point | ネイティブ S3 |
 |------|--------------------:|-------------:|
@@ -417,7 +417,7 @@ ts_array = pa.array(df['timestamp'].values.astype('datetime64[us]'), type=pa.tim
 | スループット | FSx for ONTAP プロビジョンドスループットに制限 | 事実上無制限（プレフィックスでスケール） |
 | リクエスト/秒 | FSx for ONTAP プロビジョンドスループットに制限 | プレフィックスあたり GET 5,500/s、PUT 3,500/s |
 | 最大オブジェクトサイズ（アップロード） | 50 GiB | 50 TB |
-| 同時リーダー | FSx for ONTAP スループット容量に制限 | 高度に並列化可能 |
+| 同時リーダー | FSx for ONTAP スループットキャパシティに制限 | 高度に並列化可能 |
 
 > **ネイティブ S3 側の数値について**: 2026-09 まで 5 TB と記載していました。Amazon S3 は
 > [2025 年 12 月に最大オブジェクトサイズを 50 TB へ引き上げ](https://aws.amazon.com/jp/about-aws/whats-new/2025/12/amazon-s3-maximum-object-size-50-tb/)
@@ -435,7 +435,7 @@ FSx for ONTAP S3 Access Points 上の分析ワークロードを計画する際�
 1. **ピークスキャン量の特定**: 例: 100 GB テーブルスキャン
 2. **許容クエリ時間の決定**: 例: 60 秒未満
 3. **必要スループットの計算**: 100 GB / 60s ≈ 1.7 GB/s 読み取りスループット
-4. **適切なプロビジョニング**: 要件を満たすか超える FSx for ONTAP スループット容量を選択
+4. **適切なプロビジョニング**: 要件を満たすか超える FSx for ONTAP スループットキャパシティを選択
 
 注: 書き込み操作はネットワーク帯域幅を 2 倍消費します（Multi-AZ でセカンダリファイルサーバーにレプリケーション）。
 

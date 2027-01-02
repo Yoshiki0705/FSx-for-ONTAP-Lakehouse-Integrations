@@ -470,7 +470,7 @@ aws ec2 delete-vpc-peering-connection \
 | `SnapMirrorLagTime` | `AWS/FSx` | 最後に成功した転送からの経過秒数 | > 900秒（15分） |
 | `SnapMirrorTransferDuration` | `AWS/FSx` | 転送の所要時間 | > 600秒（データ量により調整） |
 | `SnapMirrorHealthy` | `AWS/FSx` | 関係の健全性（1=正常, 0=異常） | < 1 |
-| `ThroughputUtilization` | `AWS/FSx` | スループット容量の使用率（%） | > 80% 持続 |
+| `ThroughputUtilization` | `AWS/FSx` | スループットキャパシティの使用率（%） | > 80% 持続 |
 | `NetworkThroughputUtilization` | `AWS/FSx` | ネットワーク帯域使用率（%） | > 80% 持続 |
 
 > **補足**: `SnapMirrorLagTime` が DR 準備状況の主要指標。ラグが RPO 目標（例: 5分スケジュールなら5分）を超える場合、レプリケーションが追いついていない。
@@ -526,7 +526,7 @@ curl -sk -u "${USER}:${PASS}" \
 2. `ThroughputUtilization` 確認 — 80% 超ならプロビジョンドスループットでスロットルされている可能性
 3. ONTAP REST API `transfer.state` 確認 — `failed` なら `transfer.end_error` でエラー詳細を取得
 4. Intercluster LIF 接続確認: CLI で `cluster peer health show`
-5. ラグが線形に増加している場合、データ変更レートがスループット容量を超えている — スループット増加またはスケジュール調整を検討
+5. ラグが線形に増加している場合、データ変更レートがスループットキャパシティを超えている — スループット増加またはスケジュール調整を検討
 
 ---
 

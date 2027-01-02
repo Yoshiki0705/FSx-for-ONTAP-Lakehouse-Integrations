@@ -32,7 +32,7 @@ Amazon FSx for ONTAP S3 Access Points により、FSx for ONTAP ボリューム�
 - サポートされる S3 操作: GetObject, PutObject, DeleteObject, ListObjectsV2, HeadObject, Multipart Upload, CopyObject（サーバー側コピー。同一リージョン内で、コピー元とコピー先に S3 バケットと FSx for ONTAP の S3 Access Points を使える。[What's New（2026-11-22）](https://aws.amazon.com/about-aws/whats-new/2026/11/s3-access-points-server-side-copy-fsx/)、確認日 2026-11-24）, UploadPartCopy
 - 二層認可: IAM ポリシー評価 + ファイルシステムユーザー権限（UNIX または Windows）
 - レイテンシ: 数十ミリ秒（S3 バケットアクセスと同等）
-- スループット: FSx for ONTAP ファイルシステムのプロビジョンドスループット容量に依存
+- スループット: FSx for ONTAP ファイルシステムのプロビジョンドスループットキャパシティに依存
 - Block Public Access がデフォルトで強制（無効化不可）
 - ONTAP バージョン 9.17.1 以降が必要
 
